@@ -51,7 +51,7 @@ public class SnowSimulator implements LayerFunction {
 
     private static final String PROPERTY_VALUE_TOP = "top";
     private static final String PROPERTY_VALUE_BOTTOM = "bottom";
-    private static final int MAX_SNOW_LAYER = PROPERTY_SNOW_LAYERS.getValues().stream().max(Comparator.naturalOrder()).orElse(8);
+    private static final int MAX_SNOW_LAYER = PROPERTY_SNOW_LAYERS.values().stream().max(Comparator.naturalOrder()).orElse(8);
 
     private final Extent extent;
     private final boolean stack;
