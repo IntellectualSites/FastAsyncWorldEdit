@@ -45,8 +45,6 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.BufferedOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -62,19 +60,21 @@ import java.net.URLConnection;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.channels.Channels;
-import java.nio.channels.FileChannel;
-import java.nio.channels.ReadableByteChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.FileSystemNotFoundException;
+import java.nio.file.FileVisitOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -87,7 +87,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 import java.util.zip.Deflater;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipEntry;
@@ -148,62 +147,74 @@ public class MainUtil {
         }
     }
 
-    public static File resolveRelative(File file) {
-        if (!file.exists()) {
-            return new File(relativize(file.getPath()));
-        }
-        return file;
+    /**
+     * Resolves the given path as-is if it exists, otherwise strips any {@code ..} segments from it.
+     *
+     * @param path the path to resolve
+     * @return the path itself if it exists, otherwise the normalized path
+     * @since 3.0.0
+     */
+    public static Path resolveRelative(Path path) {
+        return Files.exists(path) ? path : path.normalize();
     }
 
-    public static String relativize(String path) {
-        String[] split = path.split(Pattern.quote(File.separator));
-        StringBuilder out = new StringBuilder();
-        int skip = 0;
-        int len = split.length - 1;
-        for (int i = len; i >= 0; i--) {
-            if (skip > 0) {
-                skip--;
-            } else {
-                String arg = split[i];
-                if (arg.equals("..")) {
-                    skip++;
+    /**
+     * Gets the next free numeric id for entries in a folder, i.e. the highest numeric name (ignoring extensions) plus one.
+     *
+     * @param folder the folder to scan; a missing or unreadable folder yields {@code 1}
+     * @return the highest numeric entry name in the folder plus one
+     * @since 3.0.0
+     */
+    public static int getMaxFileId(Path folder) {
+        int max = 0;
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(folder)) {
+            for (Path entry : entries) {
+                String name = entry.getFileName().toString();
+                Integer val = null;
+                if (Files.isDirectory(entry)) {
+                    val = StringMan.toInteger(name, 0, name.length());
                 } else {
-                    out.insert(0, arg + (i == len ? "" : File.separator));
+                    int i = name.lastIndexOf('.');
+                    if (i != -1) {
+                        val = StringMan.toInteger(name, 0, i);
+                    }
+                }
+                if (val != null && val > max) {
+                    max = val;
                 }
             }
+        } catch (IOException | DirectoryIteratorException ignored) {
+            // Missing/unreadable folder: behave as an empty folder
         }
-        return out.toString();
+        return max + 1;
     }
 
-    public static int getMaxFileId(File folder) {
-        final int[] max = new int[1];
-        folder.listFiles(pathname -> {
-            String name = pathname.getName();
-            Integer val = null;
-            if (pathname.isDirectory()) {
-                val = StringMan.toInteger(name, 0, name.length());
-            } else {
-                int i = name.lastIndexOf('.');
-                if (i != -1) {
-                    val = StringMan.toInteger(name, 0, i);
-                }
-            }
-            if (val != null && val > max[0]) {
-                max[0] = val;
-            }
-            return false;
-        });
-        return max[0] + 1;
-    }
-
-    public static File getFile(File base, String path) {
-        if (Paths.get(path).isAbsolute()) {
-            return new File(path);
+    /**
+     * Resolves {@code path} against {@code base}, unless {@code path} is absolute.
+     *
+     * @param base the base directory
+     * @param path the (relative or absolute) path
+     * @return the resolved path
+     * @since 3.0.0
+     */
+    public static Path getFile(Path base, String path) {
+        Path resolved = Path.of(path);
+        if (resolved.isAbsolute()) {
+            return resolved;
         }
-        return new File(base, path);
+        return base.resolve(resolved);
     }
 
-    public static File getFile(File base, String path, String extension) {
+    /**
+     * Resolves {@code path} against {@code base}, appending {@code extension} if it is not already present.
+     *
+     * @param base      the base directory
+     * @param path      the (relative or absolute) path
+     * @param extension the extension, without leading dot
+     * @return the resolved path
+     * @since 3.0.0
+     */
+    public static Path getFile(Path base, String path, String extension) {
         return getFile(base, path.endsWith("." + extension) ? path : path + "." + extension);
     }
 
@@ -402,9 +413,9 @@ public class MainUtil {
         }
         final URL url;
         try {
-            url = new URL(urlStr + "?key=" + uuid + "&type=" + "" + extension);
+            url = URI.create(urlStr + "?key=" + uuid + "&type=" + "" + extension).toURL();
             String boundary = Long.toHexString(System.currentTimeMillis());
-            URLConnection con = new URL(website).openConnection();
+            URLConnection con = URI.create(website).toURL().openConnection();
             con.setDoOutput(true);
             con.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
             try (OutputStream output = con.getOutputStream(); PrintWriter writer = new PrintWriter(new OutputStreamWriter(
@@ -498,40 +509,53 @@ public class MainUtil {
     }
 
     public static String getText(String url) throws IOException {
-        try (Scanner scanner = new Scanner(new URL(url).openStream(), StandardCharsets.UTF_8)) {
+        try (Scanner scanner = new Scanner(URI.create(url).toURL().openStream(), StandardCharsets.UTF_8)) {
             return scanner.useDelimiter("\\A").next();
         }
     }
 
-    public static void download(URL url, File out) throws IOException {
-        if (!out.exists()) {
-            File parent = out.getParentFile();
-            if (parent != null) {
-                parent.mkdirs();
+    /**
+     * Downloads {@code url} to {@code out} via a temporary file, unless {@code out} already exists.
+     *
+     * @param url the URL to download
+     * @param out the destination file
+     * @throws IOException if the download or file operations fail
+     * @since 3.0.0
+     */
+    public static void download(URL url, Path out) throws IOException {
+        if (Files.exists(out)) {
+            return;
+        }
+        Path parent = out.getParent();
+        Path tempFile;
+        if (parent != null) {
+            Files.createDirectories(parent);
+            tempFile = Files.createTempFile(parent, UUID.randomUUID().toString(), ".tmp");
+        } else {
+            tempFile = Files.createTempFile(UUID.randomUUID().toString(), ".tmp");
+        }
+        try {
+            try (InputStream is = url.openStream()) {
+                Files.copy(is, tempFile, StandardCopyOption.REPLACE_EXISTING);
             }
-            File tempFile = File.createTempFile(UUID.randomUUID().toString(), ".tmp", parent);
-            tempFile.deleteOnExit();
-            try (InputStream is = url.openStream(); ReadableByteChannel rbc = Channels.newChannel(is);
-                 FileOutputStream fos = new FileOutputStream(tempFile)) {
-                fos.getChannel().transferFrom(rbc, 0, Long.MAX_VALUE);
-            }
-            Files.copy(tempFile.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            tempFile.delete();
+            Files.move(tempFile, out, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(tempFile);
         }
     }
 
-
-    public static File getJarFile() {
+    public static Path getJarFile() {
         try {
             return getJarFile(Fawe.class);
-        } catch (MalformedURLException | URISyntaxException | SecurityException e) {
-            return new File(Fawe.platform().getDirectory().getParentFile(), "FastAsyncWorldEdit.jar");
+        } catch (MalformedURLException | URISyntaxException | IllegalArgumentException | FileSystemNotFoundException
+                 | SecurityException e) {
+            return Fawe.platform().getPath().resolveSibling("FastAsyncWorldEdit.jar");
         }
     }
 
-    public static File getJarFile(Class<?> clazz) throws URISyntaxException, MalformedURLException {
+    public static Path getJarFile(Class<?> clazz) throws URISyntaxException, MalformedURLException {
         URL url = clazz.getProtectionDomain().getCodeSource().getLocation();
-        return new File(new URL(url.toURI().toString().split("\\!")[0].replaceAll("jar:file", "file")).toURI().getPath());
+        return Path.of(URI.create(url.toURI().toString().split("\\!")[0].replaceAll("jar:file", "file")).toURL().toURI());
     }
 
     public static Thread[] getThreads() {
@@ -549,23 +573,21 @@ public class MainUtil {
         return threads;
     }
 
-    public static File copyFile(File sourceFile, File destFile) throws IOException {
-        if (!destFile.exists()) {
-            File parent = destFile.getParentFile();
-            if (parent != null) {
-                parent.mkdirs();
-            }
-            destFile.createNewFile();
+    /**
+     * Copies a file, creating parent directories of the destination and replacing it if it exists.
+     *
+     * @param sourceFile the file to copy
+     * @param destFile   the destination
+     * @return the destination
+     * @throws IOException if the copy fails
+     * @since 3.0.0
+     */
+    public static Path copyFile(Path sourceFile, Path destFile) throws IOException {
+        Path parent = destFile.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
         }
-        try (FileInputStream fIn = new FileInputStream(sourceFile); FileChannel source = fIn.getChannel();
-             FileOutputStream fOut = new FileOutputStream(destFile); FileChannel destination = fOut.getChannel()) {
-            long transferred = 0;
-            long bytes = source.size();
-            while (transferred < bytes) {
-                transferred += destination.transferFrom(source, 0, source.size());
-                destination.position(transferred);
-            }
-        }
+        Files.copy(sourceFile, destFile, StandardCopyOption.REPLACE_EXISTING);
         return destFile;
     }
 
@@ -622,8 +644,11 @@ public class MainUtil {
         }
     }
 
-    public static BufferedImage readImage(File file) throws IOException {
-        return readImage(new FileInputStream(file));
+    /**
+     * @since 3.0.0
+     */
+    public static BufferedImage readImage(Path path) throws IOException {
+        return readImage(Files.newInputStream(path));
     }
 
     public static void checkImageHost(URI uri) throws IOException {
@@ -654,49 +679,57 @@ public class MainUtil {
         return img;
     }
 
-    public static File copyFile(File jar, String resource, File output) {
+    /**
+     * Copies a bundled resource out of the jar into {@code output}, unless it already exists there.
+     *
+     * @param jar      the jar to fall back to reading if the resource is not on the classpath
+     * @param resource the resource name
+     * @param output   the output directory; the platform directory if {@code null}
+     * @return the resulting file, or {@code null} if saving failed
+     * @since 3.0.0
+     */
+    public static Path copyFile(Path jar, String resource, @Nullable Path output) {
         return copyFile(jar, resource, output, resource);
     }
 
-    public static File copyFile(File jar, String resource, File output, String fileName) {
+    /**
+     * Copies a bundled resource out of the jar into {@code output} under {@code fileName}, unless it already exists there.
+     *
+     * @param jar      the jar to fall back to reading if the resource is not on the classpath
+     * @param resource the resource name
+     * @param output   the output directory; the platform directory if {@code null}
+     * @param fileName the name of the file to create within {@code output}
+     * @return the resulting file, or {@code null} if saving failed
+     * @since 3.0.0
+     */
+    public static Path copyFile(Path jar, String resource, @Nullable Path output, String fileName) {
         try {
             if (output == null) {
-                output = Fawe.platform().getDirectory();
+                output = Fawe.platform().getPath();
             }
-            if (!output.exists()) {
-                output.mkdirs();
-            }
-            File newFile = new File(output, fileName);
-            if (newFile.exists()) {
+            Files.createDirectories(output);
+            Path newFile = output.resolve(fileName);
+            if (Files.exists(newFile)) {
                 return newFile;
             }
             try (InputStream stream = Fawe.class.getResourceAsStream(resource.startsWith("/") ? resource : "/" + resource)) {
                 if (stream == null) {
-                    try (ZipInputStream zis = new ZipInputStream(new FileInputStream(jar))) {
-                        ZipEntry ze = zis.getNextEntry();
-                        while (ze != null) {
-                            String name = ze.getName();
-                            if (name.equals(resource)) {
-                                try (OutputStream outputStream = Files.newOutputStream(newFile.toPath())) {
-                                    zis.transferTo(outputStream);
-                                }
-                                ze = null;
-                            } else {
-                                ze = zis.getNextEntry();
+                    try (ZipInputStream zis = new ZipInputStream(Files.newInputStream(jar))) {
+                        ZipEntry ze;
+                        while ((ze = zis.getNextEntry()) != null) {
+                            if (ze.getName().equals(resource)) {
+                                Files.copy(zis, newFile);
+                                break;
                             }
                         }
-                        zis.closeEntry();
                     }
                     return newFile;
                 }
-                File parent = newFile.getParentFile();
-                if (!parent.exists()) {
-                    parent.mkdirs();
+                Path parent = newFile.getParent();
+                if (parent != null) {
+                    Files.createDirectories(parent);
                 }
-                newFile.createNewFile();
-                try (OutputStream outputStream = Files.newOutputStream(newFile.toPath())) {
-                    stream.transferTo(outputStream);
-                }
+                Files.copy(stream, newFile);
                 return newFile;
             }
         } catch (IOException e) {
@@ -738,58 +771,126 @@ public class MainUtil {
         return res;
     }
 
-    public static File resolve(File dir, String filename, @Nullable ClipboardFormat format, boolean allowDir) {
-        if (format != null) {
-            if (!filename.matches(".*\\.\\w.*")) {
-                filename = filename + "." + format.getPrimaryFileExtension();
+    /**
+     * Resolves a user-supplied file name within a directory, trying the known clipboard format extensions if needed.
+     *
+     * @param dir      the directory to resolve in
+     * @param filename the user-supplied file name
+     * @param format   the format to force the extension of, or {@code null} to probe
+     * @param allowDir whether a matching directory is an acceptable result
+     * @return the resolved path, or {@code null} if nothing matched or the name is not a valid path
+     * @since 3.0.0
+     */
+    @Nullable
+    public static Path resolve(Path dir, String filename, @Nullable ClipboardFormat format, boolean allowDir) {
+        try {
+            if (format != null) {
+                if (!filename.matches(".*\\.\\w.*")) {
+                    filename = filename + "." + format.getPrimaryFileExtension();
+                }
+                return MainUtil.resolveRelative(dir.resolve(filename));
             }
-            return MainUtil.resolveRelative(new File(dir, filename));
-        }
-        if (allowDir) {
-            File file = MainUtil.resolveRelative(new File(dir, filename));
-            if (file.exists() && file.isDirectory()) {
-                return file;
+            if (allowDir) {
+                Path file = MainUtil.resolveRelative(dir.resolve(filename));
+                if (Files.isDirectory(file)) {
+                    return file;
+                }
             }
-        }
-        if (filename.matches(".*\\.\\w.*")) {
-            File file = MainUtil.resolveRelative(new File(dir, filename));
-            if (file.exists()) {
-                return file;
+            if (filename.matches(".*\\.\\w.*")) {
+                Path file = MainUtil.resolveRelative(dir.resolve(filename));
+                if (Files.exists(file)) {
+                    return file;
+                }
             }
-        }
-        for (ClipboardFormat f : ClipboardFormats.getAll()) {
-            File file = MainUtil.resolveRelative(new File(dir, filename + "." + f.getPrimaryFileExtension()));
-            if (file.exists()) {
-                return file;
+            for (ClipboardFormat f : ClipboardFormats.getAll()) {
+                Path file = MainUtil.resolveRelative(dir.resolve(filename + "." + f.getPrimaryFileExtension()));
+                if (Files.exists(file)) {
+                    return file;
+                }
             }
+        } catch (InvalidPathException ignored) {
+            // File.exists() reports false for names the file system can't represent; mirror that
         }
         return null;
     }
 
-    public static boolean isInSubDirectory(File dir, File file) throws IOException {
+    /**
+     * @deprecated use {@link #resolve(Path, String, ClipboardFormat, boolean)} instead
+     */
+    @Deprecated(forRemoval = true, since = "3.0.0")
+    public static File resolve(File dir, String filename, @Nullable ClipboardFormat format, boolean allowDir) {
+        Path result = resolve(dir.toPath(), filename, format, allowDir);
+        return result == null ? null : result.toFile();
+    }
+
+    /**
+     * Checks whether {@code file} is {@code dir} or located beneath it, after resolving symbolic links and {@code ..}
+     * segments (also for paths that do not exist yet).
+     *
+     * @param dir  the directory
+     * @param file the file to check, may be {@code null}
+     * @return {@code true} if {@code file} is within {@code dir}
+     * @throws IOException if a path cannot be resolved
+     * @since 3.0.0
+     */
+    public static boolean isInSubDirectory(Path dir, @Nullable Path file) throws IOException {
         if (file == null) {
             return false;
         }
-        if (file.equals(dir)) {
-            return true;
-        }
-        file = file.getCanonicalFile();
-        dir = dir.getCanonicalFile();
-        return isInSubDirectory(dir, file.getParentFile());
+        return canonicalize(file).startsWith(canonicalize(dir));
     }
 
-    public static void iterateFiles(File directory, Consumer<File> task) {
-        if (directory.exists()) {
-            File[] files = directory.listFiles();
-            if (null != files) {
-                for (File file : files) {
-                    if (file.isDirectory()) {
-                        iterateFiles(file, task);
-                    } else {
-                        task.accept(file);
-                    }
+    /**
+     * @deprecated use {@link #isInSubDirectory(Path, Path)} instead
+     */
+    @Deprecated(forRemoval = true, since = "3.0.0")
+    public static boolean isInSubDirectory(File dir, File file) throws IOException {
+        return file != null && isInSubDirectory(dir.toPath(), file.toPath());
+    }
+
+    /**
+     * Equivalent of {@link File#getCanonicalFile()}: symlinks are resolved for the part of the path that exists,
+     * the remainder is normalized lexically.
+     */
+    private static Path canonicalize(Path path) throws IOException {
+        Path absolute = path.toAbsolutePath().normalize();
+        Path existing = absolute;
+        while (existing != null && !Files.exists(existing)) {
+            existing = existing.getParent();
+        }
+        if (existing == null) {
+            return absolute;
+        }
+        return existing.toRealPath().resolve(existing.relativize(absolute)).normalize();
+    }
+
+    /**
+     * Invokes {@code task} for every non-directory file beneath {@code directory}, following symbolic links.
+     * Unreadable entries are skipped.
+     *
+     * @param directory the directory to walk
+     * @param task      callback invoked for each file
+     * @since 3.0.0
+     */
+    public static void iterateFiles(Path directory, Consumer<Path> task) {
+        if (!Files.exists(directory)) {
+            return;
+        }
+        try {
+            Files.walkFileTree(directory, EnumSet.of(FileVisitOption.FOLLOW_LINKS), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                    task.accept(file);
+                    return FileVisitResult.CONTINUE;
                 }
-            }
+
+                @Override
+                public FileVisitResult visitFileFailed(Path file, IOException exc) {
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException e) {
+            throw new AssertionError("walkFileTree will not throw IOException if the FileVisitor does not");
         }
     }
 
@@ -947,13 +1048,32 @@ public class MainUtil {
         return time;
     }
 
-    public static void deleteOlder(File directory, final long timeDiff, boolean printDebug) {
+    /**
+     * Deletes all files beneath {@code directory} that were last modified more than {@code timeDiff} milliseconds ago.
+     *
+     * @param directory  the directory to clean
+     * @param timeDiff   the maximum age in milliseconds
+     * @param printDebug whether to log for each deleted file
+     * @since 3.0.0
+     */
+    public static void deleteOlder(Path directory, final long timeDiff, boolean printDebug) {
         final long now = System.currentTimeMillis();
         ForkJoinPool pool = new ForkJoinPool();
         iterateFiles(directory, file -> {
-            long age = now - file.lastModified();
+            long age;
+            try {
+                age = now - Files.getLastModifiedTime(file).toMillis();
+            } catch (IOException e) {
+                return;
+            }
             if (age > timeDiff) {
-                pool.submit(file::delete);
+                pool.submit(() -> {
+                    try {
+                        Files.deleteIfExists(file);
+                    } catch (IOException ignored) {
+                        // Best effort, matches File#delete
+                    }
+                });
                 Component msg = Caption.of("worldedit.schematic.delete.deleted");
                 if (printDebug) {
                     LOGGER.info(msg.toString());

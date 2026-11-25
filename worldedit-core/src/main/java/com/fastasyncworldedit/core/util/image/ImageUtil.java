@@ -5,23 +5,20 @@ import com.fastasyncworldedit.core.configuration.Caption;
 import com.fastasyncworldedit.core.configuration.Settings;
 import com.fastasyncworldedit.core.extension.platform.binding.ProvideBindings;
 import com.fastasyncworldedit.core.util.MainUtil;
-import com.fastasyncworldedit.core.util.MathMan;
 import com.sk89q.worldedit.extension.input.InputParseException;
 import com.sk89q.worldedit.util.formatting.text.TextComponent;
 
 import javax.annotation.Nullable;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-import java.awt.Transparency;
+import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 public class ImageUtil {
 
@@ -187,11 +184,10 @@ public class ImageUtil {
         try {
             String uriStr = uri.toString();
             if (uriStr.startsWith("file:/")) {
-                File file = new File(uri.getPath());
-                return new FileInputStream(file);
+                return Files.newInputStream(Path.of(uri));
             }
             return MainUtil.readImageStream(uri);
-        } catch (IOException e) {
+        } catch (IOException | IllegalArgumentException e) {
             throw new InputParseException(TextComponent.of(e.getMessage()));
         }
     }
@@ -202,7 +198,7 @@ public class ImageUtil {
                 if (arg.contains("imgur.com") && !arg.contains("i.imgur.com")) {
                     arg = "https://i.imgur.com/" + arg.split("imgur.com/")[1] + ".png";
                 }
-                URL url = new URL(arg);
+                URL url = URI.create(arg).toURL();
                 MainUtil.checkImageHost(url.toURI());
                 BufferedImage img = MainUtil.readImage(url);
                 if (img == null) {
@@ -212,10 +208,9 @@ public class ImageUtil {
             }
             if (arg.startsWith("file:/")) {
                 arg = arg.replaceFirst("file:/+", "");
-                File file = Fawe.platform().getPath()
+                Path file = Fawe.platform().getPath()
                         .resolve(Settings.settings().paths().heightmap())
-                        .resolve(arg)
-                        .toFile();
+                        .resolve(arg);
                 return MainUtil.readImage(file);
             }
             throw new InputParseException(Caption.of("fawe.error.invalid-image", TextComponent.of(arg)));
@@ -236,23 +231,22 @@ public class ImageUtil {
             }
             if (arg.startsWith("file:/")) {
                 arg = arg.replaceFirst("file:/+", "");
-                File file = Fawe.platform().getPath()
+                Path file = Fawe.platform().getPath()
                         .resolve(Settings.settings().paths().heightmap())
-                        .resolve(arg)
-                        .toFile();
-                if (!file.exists()) {
+                        .resolve(arg);
+                if (!Files.exists(file)) {
                     throw new InputParseException(Caption.of(
                             "fawe.error.file-not-found",
                             TextComponent.of(String.valueOf(file))
                     ));
                 }
-                if (file.isDirectory()) {
+                if (Files.isDirectory(file)) {
                     throw new InputParseException(Caption.of(
                             "fawe.error.file-is-invalid-directory",
                             TextComponent.of(String.valueOf(file))
                     ));
                 }
-                return file.toURI();
+                return file.toUri();
             }
             throw new InputParseException(Caption.of("fawe.error.invalid-image", TextComponent.of(arg)));
         } catch (IOException | URISyntaxException e) {

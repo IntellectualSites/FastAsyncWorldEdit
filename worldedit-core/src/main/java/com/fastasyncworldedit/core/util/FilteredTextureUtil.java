@@ -11,7 +11,7 @@ public class FilteredTextureUtil extends TextureUtil {
     private final Set<BlockType> blocks;
 
     public FilteredTextureUtil(TextureUtil parent, Set<BlockType> blocks) throws FileNotFoundException {
-        super(parent.getFolder());
+        super(parent.getFolderPath());
         this.blocks = blocks;
         this.validMixBiomeColors = parent.validMixBiomeColors;
         this.validMixBiomeIds = parent.validMixBiomeIds;

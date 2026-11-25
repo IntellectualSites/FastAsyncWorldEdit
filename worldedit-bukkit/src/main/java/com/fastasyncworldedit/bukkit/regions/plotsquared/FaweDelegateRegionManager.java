@@ -183,7 +183,7 @@ public class FaweDelegateRegionManager {
                     BlockVector3 to = plot.getBottomAbs().getBlockVector3().withY(hybridPlotWorld.getPlotYStart());
                     try {
                         Clipboard clip = ClipboardFormats
-                                .findByFile(schematicFile)
+                                .findByPath(schematicFile.toPath())
                                 .getReader(new FileInputStream(schematicFile))
                                 .read();
                         clip.setOrigin(clip.getRegion().getMinimumPoint());

@@ -110,15 +110,13 @@ public class Fawe {
         TaskManager.taskManager().async(() -> {
             MainUtil.deleteOlder(
                     this.implementation.getPath()
-                            .resolve(Settings.settings().paths().history())
-                            .toFile(),
+                            .resolve(Settings.settings().paths().history()),
                     TimeUnit.DAYS.toMillis(Settings.settings().history().deleteAfterDays()),
                     false
             );
             MainUtil.deleteOlder(
                     this.implementation.getPath()
-                            .resolve(Settings.settings().paths().clipboard())
-                            .toFile(),
+                            .resolve(Settings.settings().paths().clipboard()),
                     TimeUnit.DAYS.toMillis(Settings.settings().clipboard().deleteAfterDays()),
                     false
             );
@@ -331,7 +329,7 @@ public class Fawe {
     }
 
     public void setupConfigs() {
-        MainUtil.copyFile(MainUtil.getJarFile(), "lang/strings.json", null);
+        MainUtil.copyFile(MainUtil.getJarFile(), "lang/strings.json", (Path) null);
         // Setting up config.yml
         Path file = this.implementation.getPath().resolve("config.yml");
         try (InputStream stream = getClass().getResourceAsStream("/fawe.properties");

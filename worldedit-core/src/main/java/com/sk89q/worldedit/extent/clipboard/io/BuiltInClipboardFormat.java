@@ -46,11 +46,11 @@ import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
-import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Locale;
 import java.util.Set;
@@ -115,8 +115,8 @@ public enum BuiltInClipboardFormat implements ClipboardFormat {
         }
 
         @Override
-        public boolean isFormat(File file) {
-            String name = file.getName().toLowerCase(Locale.ROOT);
+        public boolean isFormat(Path file) {
+            String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
             if (name.endsWith(".schematic") || name.endsWith(".mcedit") || name.endsWith(".mce")) {
                 return false;
             }
@@ -168,8 +168,8 @@ public enum BuiltInClipboardFormat implements ClipboardFormat {
         }
 
         @Override
-        public boolean isFormat(File file) {
-            String name = file.getName().toLowerCase(Locale.ROOT);
+        public boolean isFormat(Path file) {
+            String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
             if (name.endsWith(".schematic") || name.endsWith(".mcedit") || name.endsWith(".mce")) {
                 return false;
             }
@@ -207,8 +207,8 @@ public enum BuiltInClipboardFormat implements ClipboardFormat {
         }
 
         @Override
-        public boolean isFormat(File file) {
-            String name = file.getName().toLowerCase(Locale.ROOT);
+        public boolean isFormat(Path file) {
+            String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
             if (!name.endsWith(".schematic") && !name.endsWith(".mcedit") && !name.endsWith(".mce")) {
                 return false;
             }
@@ -259,8 +259,8 @@ public enum BuiltInClipboardFormat implements ClipboardFormat {
         }
 
         @Override
-        public boolean isFormat(File file) {
-            String name = file.getName().toLowerCase(Locale.ROOT);
+        public boolean isFormat(Path file) {
+            String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
             if (name.endsWith(".mcedit") || name.endsWith(".mce")) {
                 return false;
             }
@@ -304,7 +304,7 @@ public enum BuiltInClipboardFormat implements ClipboardFormat {
         }
 
         @Override
-        public boolean isFormat(File file) {
+        public boolean isFormat(Path file) {
             return FAST_V2.isFormat(file);
         }
 
@@ -331,7 +331,7 @@ public enum BuiltInClipboardFormat implements ClipboardFormat {
         }
 
         @Override
-        public boolean isFormat(File file) {
+        public boolean isFormat(Path file) {
             //FAWE start - delegate to stream-based isFormat approach of fast impl
             return FAST_V3.isFormat(file);
             //FAWE end
@@ -377,7 +377,7 @@ public enum BuiltInClipboardFormat implements ClipboardFormat {
         }
 
         @Override
-        public boolean isFormat(File file) {
+        public boolean isFormat(Path file) {
             return false;
         }
 
@@ -440,8 +440,8 @@ public enum BuiltInClipboardFormat implements ClipboardFormat {
         }
 
         @Override
-        public boolean isFormat(final File file) {
-            return file.getName().toLowerCase(Locale.ROOT).endsWith(".nbt") && super.isFormat(file);
+        public boolean isFormat(final Path file) {
+            return file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".nbt") && super.isFormat(file);
         }
 
         @Override
@@ -466,8 +466,8 @@ public enum BuiltInClipboardFormat implements ClipboardFormat {
         }
 
         @Override
-        public boolean isFormat(File file) {
-            return file.getName().endsWith(".png");
+        public boolean isFormat(Path file) {
+            return file.getFileName().toString().endsWith(".png");
         }
 
         @Override

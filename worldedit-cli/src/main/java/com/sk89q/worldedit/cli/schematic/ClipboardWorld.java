@@ -251,7 +251,7 @@ public class ClipboardWorld extends AbstractWorld implements Clipboard, CLIWorld
     @Override
     public void save(boolean force) {
         if (dirty || force) {
-            try (ClipboardWriter writer = ClipboardFormats.findByFile(file).getWriter(new FileOutputStream(file))) {
+            try (ClipboardWriter writer = ClipboardFormats.findByPath(file.toPath()).getWriter(new FileOutputStream(file))) {
                 writer.write(this);
                 dirty = false;
             } catch (IOException e) {

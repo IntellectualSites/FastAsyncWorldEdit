@@ -5,8 +5,6 @@ import com.fastasyncworldedit.core.configuration.Caption;
 import com.fastasyncworldedit.core.configuration.Settings;
 import com.fastasyncworldedit.core.extent.clipboard.DiskOptimizedClipboard;
 
-import java.io.File;
-
 public class FaweClipboardVersionMismatchException extends FaweException {
 
     private final int expected;
@@ -33,7 +31,7 @@ public class FaweClipboardVersionMismatchException extends FaweException {
                         "fawe.error.clipboard.on.disk.version.mismatch",
                         expected,
                         version,
-                        Fawe.platform().getDirectory().getName() + File.separator + Settings.settings().paths().clipboard()
+                        Fawe.platform().getPath().getFileName().resolve(Settings.settings().paths().clipboard())
                 ),
                 Type.CLIPBOARD
         );

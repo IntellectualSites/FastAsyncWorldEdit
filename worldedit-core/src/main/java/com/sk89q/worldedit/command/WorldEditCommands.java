@@ -45,8 +45,8 @@ import org.enginehub.piston.annotation.param.Arg;
 import org.enginehub.piston.annotation.param.ArgFlag;
 import org.enginehub.piston.annotation.param.Switch;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -113,10 +113,17 @@ public class WorldEditCommands {
     public void report(Actor actor) throws WorldEditException {
         String dest;
         try {
-            final File logFile = new File("logs/latest.log");
-            final File config = new File(Fawe.platform().getDirectory(), "config.yml");
-            final File worldeditConfig = new File(Fawe.platform().getDirectory(), "worldedit-config.yml");
-            dest = IncendoPaster.debugPaste(logFile, Fawe.platform().getDebugInfo(), config, worldeditConfig);
+            final Path logFile = Path.of("logs", "latest.log");
+            final Path directory = Fawe.platform().getPath();
+            final Path config = directory.resolve("config.yml");
+            final Path worldeditConfig = directory.resolve("worldedit-config.yml");
+            // IncendoPaster only accepts java.io.File
+            dest = IncendoPaster.debugPaste(
+                    logFile.toFile(),
+                    Fawe.platform().getDebugInfo(),
+                    config.toFile(),
+                    worldeditConfig.toFile()
+            );
         } catch (IOException e) {
             actor.printInfo(TextComponent.of(e.getMessage()));
             return;
@@ -152,8 +159,7 @@ public class WorldEditCommands {
     void trace(
             Actor actor, LocalSession session,
             @Arg(desc = "The mode to set the trace hook to", def = "")
-                    HookMode hookMode
-    ) {
+                    HookMode hookMode) {
         boolean previousMode = session.isTracingActions();
         boolean newMode;
         if (hookMode != null) {
@@ -189,8 +195,7 @@ public class WorldEditCommands {
     public void tz(
             Actor actor, LocalSession session,
             @Arg(desc = "The timezone to set")
-                    String timezone
-    ) {
+                    String timezone) {
         try {
             ZoneId tz = ZoneId.of(timezone);
             session.setTimezone(tz);
@@ -221,8 +226,7 @@ public class WorldEditCommands {
                     List<String> command
     ) throws WorldEditException {
         PrintCommandHelp.help(command, page, listSubCommands,
-                we.getPlatformManager().getPlatformCommandManager().getCommandManager(), actor, "/worldedit help"
-        );
+                we.getPlatformManager().getPlatformCommandManager().getCommandManager(), actor, "/worldedit help");
     }
 
 }

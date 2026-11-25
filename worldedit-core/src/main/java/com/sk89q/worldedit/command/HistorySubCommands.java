@@ -47,11 +47,14 @@ import org.jetbrains.annotations.Range;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.ref.Reference;
 import java.lang.ref.SoftReference;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Supplier;
@@ -164,25 +167,29 @@ public class HistorySubCommands {
     @CommandPermissions("fawe.rollback.import")
     @Confirm
     public synchronized void importdb(Actor actor) throws WorldEditException {
-        File folder = Fawe.platform().getPath().resolve(Settings.settings().paths().history()).toFile();
-        if (folder.exists()) {
-            for (File worldFolder : Objects.requireNonNull(folder.listFiles())) {
-                if (worldFolder != null && worldFolder.isDirectory()) {
-                    String worldName = worldFolder.getName();
-                    World world = FaweAPI.getWorld(worldName);
-                    if (world != null) {
-                        for (File userFolder : worldFolder.listFiles()) {
-                            if (!userFolder.isDirectory()) {
-                                continue;
-                            }
-                            String userUUID = userFolder.getName();
-                            try {
-                                UUID uuid = UUID.fromString(userUUID);
-                                for (File historyFile : userFolder.listFiles()) {
-                                    String name = historyFile.getName();
-                                    if (!name.endsWith(".bd")) {
-                                        continue;
-                                    }
+        Path folder = Fawe.platform().getPath().resolve(Settings.settings().paths().history());
+        if (!Files.exists(folder)) {
+            return;
+        }
+        try (DirectoryStream<Path> worldFolders = Files.newDirectoryStream(folder, Files::isDirectory)) {
+            for (Path worldFolder : worldFolders) {
+                World world = FaweAPI.getWorld(worldFolder.getFileName().toString());
+                if (world == null) {
+                    continue;
+                }
+                try (DirectoryStream<Path> userFolders = Files.newDirectoryStream(worldFolder, Files::isDirectory)) {
+                    for (Path userFolder : userFolders) {
+                        UUID uuid;
+                        try {
+                            uuid = UUID.fromString(userFolder.getFileName().toString());
+                        } catch (IllegalArgumentException e) {
+                            e.printStackTrace();
+                            continue;
+                        }
+                        try (DirectoryStream<Path> historyFiles = Files.newDirectoryStream(userFolder, "*.bd")) {
+                            for (Path historyFile : historyFiles) {
+                                try {
+                                    String name = historyFile.getFileName().toString();
                                     RollbackOptimizedHistory rollback = new RollbackOptimizedHistory(
                                             world, uuid,
                                             Integer.parseInt(
@@ -196,21 +203,23 @@ public class HistorySubCommands {
                                                 BlockVector3
                                                         .at(summary.maxX, world.getMaxY(), summary.maxZ)
                                         );
-                                        rollback.setTime(historyFile.lastModified());
+                                        rollback.setTime(rollback.getLastModified());
                                         RollbackDatabase db = DBHandler.dbHandler().getDatabase(world);
                                         db.logEdit(rollback);
                                         actor.print(TextComponent.of("Logging: " + historyFile));
                                     }
+                                } catch (IllegalArgumentException e) {
+                                    e.printStackTrace();
                                 }
-                            } catch (IllegalArgumentException e) {
-                                e.printStackTrace();
                             }
                         }
                     }
                 }
             }
-            actor.print(TextComponent.of("Done import!"));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
+        actor.print(TextComponent.of("Done import!"));
     }
 
     @Command(
@@ -248,15 +257,15 @@ public class HistorySubCommands {
         BlockVector2 dirVec = BlockVector2.at(edit.getOriginX() - origin.x(), edit.getOriginZ() - origin.z());
         Direction direction = Direction.findClosest(dirVec.toVector3(), Direction.Flag.ALL);
 
-        long seconds = (System.currentTimeMillis() - edit.getBDFile().lastModified()) / 1000;
+        long seconds = (System.currentTimeMillis() - edit.getLastModified()) / 1000;
         String timeStr = MainUtil.secToTime(seconds);
 
         long size = edit.longSize();
-        boolean biomes = edit.getBioFile().exists();
-        boolean createdEnts = edit.getEnttFile().exists();
-        boolean removedEnts = edit.getEntfFile().exists();
-        boolean createdTiles = edit.getNbttFile().exists();
-        boolean removedTiles = edit.getNbtfFile().exists();
+        boolean biomes = Files.exists(edit.getBioPath());
+        boolean createdEnts = Files.exists(edit.getEnttPath());
+        boolean removedEnts = Files.exists(edit.getEntfPath());
+        boolean createdTiles = Files.exists(edit.getNbttPath());
+        boolean removedTiles = Files.exists(edit.getNbtfPath());
 
         TranslatableComponent header = Caption.of(
                 "fawe.worldedit.history.find.element",
@@ -332,7 +341,7 @@ public class HistorySubCommands {
                             );
                             Direction direction = Direction.findClosest(dirVec.toVector3(), Direction.Flag.ALL);
 
-                            long seconds = (System.currentTimeMillis() - rollback.getBDFile().lastModified()) / 1000;
+                            long seconds = (System.currentTimeMillis() - rollback.getLastModified()) / 1000;
                             String timeStr = MainUtil.secToTime(seconds);
 
                             long size = edit.longSize();

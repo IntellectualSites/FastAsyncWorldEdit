@@ -36,29 +36,32 @@ import org.enginehub.linbus.tree.LinTagType;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.MappedByteBuffer;
-import java.nio.file.Path;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * A clipboard with disk backed storage. (lower memory + loads on crash)
- * - Uses an auto closable RandomAccessFile for getting / setting id / data
+ * - Uses an auto closable FileChannel for getting / setting id / data
  * - I don't know how to reduce nbt / entities to O(2) complexity, so it is stored in memory.
  */
 public class DiskOptimizedClipboard extends LinearClipboard {
@@ -71,10 +74,9 @@ public class DiskOptimizedClipboard extends LinearClipboard {
     private static final Map<String, LockHolder> LOCK_HOLDER_CACHE = new ConcurrentHashMap<>();
 
     private final HashMap<IntTriple, FaweCompoundTag> nbtMap;
-    private final File file;
     private final int headerSize;
+    private final Path path;
 
-    private RandomAccessFile braf;
     private MappedByteBuffer byteBuffer = null;
 
     private FileChannel fileChannel = null;
@@ -91,7 +93,6 @@ public class DiskOptimizedClipboard extends LinearClipboard {
                 (Fawe.instance() != null ? Fawe.platform().getPath() : Path.of("."))
                         .resolve(Settings.settings().paths().clipboard())
                         .resolve(uuid + ".bd")
-                        .toFile()
         );
         setOffset(region.getMinimumPoint());
         setOrigin(region.getMinimumPoint());
@@ -101,7 +102,8 @@ public class DiskOptimizedClipboard extends LinearClipboard {
      * Creates a new DiskOptimizedClipboard with the given dimensions. Creates a new file with a random UUID name.
      *
      * @deprecated Use {@link DiskOptimizedClipboard#DiskOptimizedClipboard(Region, UUID)} or
-     *         {@link DiskOptimizedClipboard#DiskOptimizedClipboard(BlockVector3, File)} to avoid creating a large number of clipboard
+     *         {@link DiskOptimizedClipboard#DiskOptimizedClipboard(BlockVector3, Path)} to avoid creating a large number of
+     *         clipboard
      *         files that won't be cleaned until `clipboard.delete-after-days` and a server restart.
      */
     @Deprecated(forRemoval = true, since = "2.3.0")
@@ -111,15 +113,10 @@ public class DiskOptimizedClipboard extends LinearClipboard {
                 (Fawe.platform() != null ? Fawe.platform().getPath() : Path.of("."))
                         .resolve(Settings.settings().paths().clipboard())
                         .resolve(UUID.randomUUID() + ".bd")
-                        .toFile()
         );
     }
 
-    /**
-     * New DiskOptimizedClipboard. If the file specified exists, then it will be completely overwritten. To load an existing
-     * clipboard, use {@link DiskOptimizedClipboard#DiskOptimizedClipboard(File)}.
-     */
-    public DiskOptimizedClipboard(BlockVector3 dimensions, File file) {
+    public DiskOptimizedClipboard(BlockVector3 dimensions, Path path) {
         super(dimensions, BlockVector3.ZERO);
         headerSize = HEADER_SIZE;
         if (headerSize + ((long) getVolume() << 1) >= Integer.MAX_VALUE) {
@@ -131,22 +128,18 @@ public class DiskOptimizedClipboard extends LinearClipboard {
         }
         nbtMap = new HashMap<>();
         try {
-            this.file = file;
-            try {
-                if (!file.exists()) {
-                    File parent = file.getParentFile();
-                    if (parent != null) {
-                        file.getParentFile().mkdirs();
-                    }
-                    file.createNewFile();
-                }
-            } catch (Exception e) {
-                e.printStackTrace();
+            this.path = path;
+            Path parent = path.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
             }
-            this.braf = new RandomAccessFile(file, "rw");
+            if (Files.notExists(path)) {
+                Files.createFile(path);
+            }
+            this.fileChannel = FileChannel.open(path, StandardOpenOption.READ, StandardOpenOption.WRITE);
             long fileLength = (long) (getVolume() << 1) + (long) headerSize;
-            braf.setLength(0);
-            braf.setLength(fileLength);
+            fileChannel.truncate(0);
+            resize(fileChannel, fileLength);
             this.nbtBytesRemaining = Integer.MAX_VALUE - (int) fileLength;
             init();
             // write getLength() etc
@@ -166,31 +159,31 @@ public class DiskOptimizedClipboard extends LinearClipboard {
     /**
      * Load an existing file as a DiskOptimizedClipboard. The file MUST exist and MUST be created as a DiskOptimizedClipboard
      * with data written to it.
-     * @deprecated Will be made private, use {@link DiskOptimizedClipboard#loadFromFile(File)}
+     * @deprecated Will be made private, use {@link DiskOptimizedClipboard#loadFromFile(Path)}
      */
     @Deprecated(forRemoval = true, since = "2.6.2")
-    public DiskOptimizedClipboard(File file) {
-        this(file, VERSION);
+    public DiskOptimizedClipboard(Path path) {
+        this(path, VERSION);;
     }
 
     /**
      * Load an existing file as a DiskOptimizedClipboard. The file MUST exist and MUST be created as a DiskOptimizedClipboard
      * with data written to it.
      *
-     * @param file            File to read from
+     * @param path            Path to read from
      * @param versionOverride An override version to allow loading of older clipboards if required
-     * @deprecated Will be made private, use {@link DiskOptimizedClipboard#loadFromFile(File)}
+     * @deprecated Will be made private, use {@link DiskOptimizedClipboard#loadFromFile(Path)}
      */
     @Deprecated(forRemoval = true, since = "2.6.2")
-    public DiskOptimizedClipboard(File file, int versionOverride) {
-        super(readSize(file, versionOverride), BlockVector3.ZERO);
+    public DiskOptimizedClipboard(Path path, int versionOverride) {
+        super(readSize(path, versionOverride), BlockVector3.ZERO);
         headerSize = getHeaderSizeOverrideFromVersion(versionOverride);
         nbtMap = new HashMap<>();
         try {
-            this.file = file;
-            this.braf = new RandomAccessFile(file, "rw");
-            braf.setLength(file.length());
-            this.nbtBytesRemaining = Integer.MAX_VALUE - (int) file.length();
+            this.path = path;
+            this.fileChannel = FileChannel.open(path, StandardOpenOption.READ, StandardOpenOption.WRITE);
+            long size = fileChannel.size();
+            this.nbtBytesRemaining = Integer.MAX_VALUE - (int) size;
             init();
 
             int biomeLength = ((getHeight() >> 2) + 1) * ((getLength() >> 2) + 1) * ((getWidth() >> 2) + 1);
@@ -203,7 +196,7 @@ public class DiskOptimizedClipboard extends LinearClipboard {
                 if (Settings.settings().clipboard().saveClipboardNbtToDisk() && (nbtCount + entitiesCount > 0)) {
                     loadNBTFromFileFooter(nbtCount, entitiesCount, biomeLength);
                 }
-            } else if (canHaveBiomes && braf.length() - headerSize == ((long) getVolume() << 1) + biomeLength) {
+            } else if (canHaveBiomes && size - headerSize == ((long) getVolume() << 1) + biomeLength) {
                 hasBiomes = true;
             }
             getAndSetOffsetAndOrigin();
@@ -216,26 +209,17 @@ public class DiskOptimizedClipboard extends LinearClipboard {
         }
     }
 
-    /**
-     * Attempt to load a file into a new {@link DiskOptimizedClipboard} instance. Will attempt to recover on version mismatch
-     * failure.
-     *
-     * @param file File to load
-     * @return new {@link DiskOptimizedClipboard} instance.
-     */
-    public static DiskOptimizedClipboard loadFromFile(final File file) {
-        DiskOptimizedClipboard doc;
+    public static DiskOptimizedClipboard loadFromFile(final Path path) {
         try {
-            doc = new DiskOptimizedClipboard(file);
+            return new DiskOptimizedClipboard(path);
         } catch (FaweClipboardVersionMismatchException e) { // Attempt to recover
             int version = e.getClipboardVersion();
-            doc = new DiskOptimizedClipboard(file, version);
+            return new DiskOptimizedClipboard(path, version);
         }
-        return doc;
     }
 
-    private static BlockVector3 readSize(File file, int expectedVersion) {
-        try (DataInputStream is = new DataInputStream(new FileInputStream(file))) {
+    private static BlockVector3 readSize(Path path, int expectedVersion) {
+        try (DataInputStream is = new DataInputStream(Files.newInputStream(path))) {
             is.skipBytes(2);
             int version = is.readChar();
             if (version != expectedVersion) {
@@ -250,7 +234,7 @@ public class DiskOptimizedClipboard extends LinearClipboard {
 
     private void loadNBTFromFileFooter(int nbtCount, int entitiesCount, long biomeLength) throws IOException {
         int biomeBlocksLength = headerSize + (getVolume() << 1) + (hasBiomes ? (int) biomeLength : 0);
-        MappedByteBuffer tmp = fileChannel.map(FileChannel.MapMode.READ_ONLY, biomeBlocksLength, braf.length());
+        MappedByteBuffer tmp = fileChannel.map(FileChannel.MapMode.READ_ONLY, biomeBlocksLength, fileChannel.size());
         try (NBTInputStream nbtIS = new NBTInputStream(MainUtil.getCompressedIS(new ByteBufferInputStream(tmp)))) {
             Iterator<CompoundTag> iter = nbtIS.toIterator();
             while (nbtCount > 0 && iter.hasNext()) { // TileEntities are stored "before" entities
@@ -301,27 +285,57 @@ public class DiskOptimizedClipboard extends LinearClipboard {
 
     @Override
     public URI getURI() {
-        return file.toURI();
+        return path.toUri();
     }
 
-    public File getFile() {
-        return file;
+    public Path getPath() {
+        return path;
+    }
+
+    /**
+     * Sets the file length the same way {@link java.io.RandomAccessFile#setLength(long)} did: truncates when shrinking, and
+     * extends with zero bytes when growing.
+     */
+    private static void resize(FileChannel channel, long length) throws IOException {
+        long current = channel.size();
+        if (length < current) {
+            channel.truncate(length);
+        } else if (length > current) {
+            channel.write(ByteBuffer.wrap(new byte[1]), length - 1);
+        }
+    }
+
+    /**
+     * Ensures the file is writable after the clipboard is closed, as {@code File#setWritable(true)} did.
+     */
+    private static void makeWritable(Path path) throws IOException {
+        if (Files.isWritable(path)) {
+            return;
+        }
+        PosixFileAttributeView posix = Files.getFileAttributeView(path, PosixFileAttributeView.class);
+        if (posix != null) {
+            Set<PosixFilePermission> permissions = EnumSet.copyOf(Files.getPosixFilePermissions(path));
+            permissions.add(PosixFilePermission.OWNER_WRITE);
+            Files.setPosixFilePermissions(path, permissions);
+        } else {
+            Files.setAttribute(path, "dos:readonly", false);
+        }
     }
 
     private void init() throws IOException {
-        if (this.fileChannel == null) {
-            this.fileChannel = braf.getChannel();
+        if (this.byteBuffer == null) {
+            String fileName = path.getFileName().toString();
             if (Settings.settings().clipboard().lockClipboardFile()) {
                 try {
                     FileLock lock = this.fileChannel.lock();
-                    LOCK_HOLDER_CACHE.put(file.getName(), new LockHolder(lock));
+                    LOCK_HOLDER_CACHE.put(fileName, new LockHolder(lock));
                 } catch (OverlappingFileLockException e) {
-                    LockHolder existing = LOCK_HOLDER_CACHE.get(file.getName());
+                    LockHolder existing = LOCK_HOLDER_CACHE.get(fileName);
                     if (existing != null) {
                         long ms = System.currentTimeMillis() - existing.lockHeldSince;
                         LOGGER.error(
                                 "Cannot lock clipboard file {} acquired by thread {}, {}ms ago",
-                                file.getName(),
+                                path.getFileName(),
                                 existing.thread,
                                 ms
                         );
@@ -330,7 +344,7 @@ public class DiskOptimizedClipboard extends LinearClipboard {
                     throw e;
                 }
             }
-            this.byteBuffer = fileChannel.map(FileChannel.MapMode.READ_WRITE, 0, braf.length());
+            this.byteBuffer = fileChannel.map(FileChannel.MapMode.READ_WRITE, 0, fileChannel.size());
         }
     }
 
@@ -342,12 +356,12 @@ public class DiskOptimizedClipboard extends LinearClipboard {
             try {
                 hasBiomes = true;
                 close();
-                this.braf = new RandomAccessFile(file, "rw");
+                this.fileChannel = FileChannel.open(path, StandardOpenOption.READ, StandardOpenOption.WRITE);
                 // Since biomes represent a 4x4x4 cube, we store fewer biome bytes that volume at 1 byte per biome
                 // +1 to each to allow for cubes that lie across the region boundary
                 long length =
                         headerSize + ((long) getVolume() << 1) + (long) ((getHeight() >> 2) + 1) * ((getLength() >> 2) + 1) * ((getWidth() >> 2) + 1);
-                this.braf.setLength(length);
+                resize(fileChannel, length);
                 this.nbtBytesRemaining = Integer.MAX_VALUE - (int) length;
                 init();
             } catch (IOException e) {
@@ -528,13 +542,11 @@ public class DiskOptimizedClipboard extends LinearClipboard {
                 }
                 byteBuffer.force();
                 fileChannel.close();
-                braf.close();
-                file.setWritable(true);
+                makeWritable(path);
                 MappedByteBuffer tmpBuffer = byteBuffer;
                 byteBuffer = null;
                 closeDirectBuffer(tmpBuffer);
                 fileChannel = null;
-                braf = null;
             } else if (fileChannel != null) {
                 fileChannel.close();
                 fileChannel = null;
@@ -547,7 +559,7 @@ public class DiskOptimizedClipboard extends LinearClipboard {
                     fileChannel = null;
                 } catch (IOException ex) {
                     LOGGER.error("Could not close file channel on clipboard {}. If this belongs to a player, the server may " +
-                            "need to be restarted for clipboard use to work.", getFile().getName(), ex);
+                            "need to be restarted for clipboard use to work.", getPath().getFileName(), ex);
                 }
             }
         }
@@ -575,7 +587,7 @@ public class DiskOptimizedClipboard extends LinearClipboard {
                     if (baOS.size() > nbtBytesRemaining) {
                         LOGGER.warn(
                                 "Clipboard file {} does not have enough remaining space to store NBT data on disk.",
-                                file.getName()
+                                path.getFileName()
                         );
                         writeNBTSavedCountToHeader(0);
                         writeEntitiesSavedCountToHeader(0);
@@ -608,7 +620,7 @@ public class DiskOptimizedClipboard extends LinearClipboard {
                     if (baOS.size() > nbtBytesRemaining) {
                         LOGGER.warn(
                                 "Clipboard file {} does not have enough remaining space to store entity data on disk.",
-                                file.getName()
+                                path.getFileName()
                         );
                         writeEntitiesSavedCountToHeader(0);
                     } else {
@@ -626,8 +638,8 @@ public class DiskOptimizedClipboard extends LinearClipboard {
                 return;
             }
 
-            long currentLength = this.braf.length();
-            this.braf.setLength(currentLength + baOS.size());
+            long currentLength = fileChannel.size();
+            resize(fileChannel, currentLength + baOS.size());
             MappedByteBuffer tempBuffer = fileChannel.map(
                     FileChannel.MapMode.READ_WRITE,
                     currentLength,

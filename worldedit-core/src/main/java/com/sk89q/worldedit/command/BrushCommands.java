@@ -140,16 +140,13 @@ import org.jetbrains.annotations.Range;
 
 import java.awt.image.BufferedImage;
 import java.io.DataOutputStream;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
-import java.nio.file.FileSystems;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import static com.google.common.base.Preconditions.checkNotNull;
@@ -534,7 +531,7 @@ public class BrushCommands {
             @Switch(name = 'r', desc = "Apply random rotation")
                     boolean randomRotate
     )
-            throws WorldEditException, FileNotFoundException {
+            throws WorldEditException, IOException {
         worldEdit.checkMaxBrushRadius(
                 radius,
                 context.injectedValue(Key.of(Player.class)).orElseThrow(() -> new IllegalStateException("No player"))
@@ -571,7 +568,7 @@ public class BrushCommands {
             @Switch(name = 'f', desc = "Blend the image with existing terrain") boolean fadeOut
     )
             throws WorldEditException, IOException, URISyntaxException {
-        URL url = new URL(imageURL);
+        URL url = URI.create(imageURL).toURL();
         MainUtil.checkImageHost(url.toURI());
         BufferedImage image = MainUtil.readImage(url);
         worldEdit.checkMaxBrushRadius(
@@ -818,7 +815,7 @@ public class BrushCommands {
             @Switch(name = 's', desc = "Disable smoothing")
                     boolean dontSmooth, InjectedValueAccess context
     )
-            throws WorldEditException, FileNotFoundException {
+            throws WorldEditException, IOException {
         terrainBrush(player, session, radius, image, rotation, yscale, false, randomRotate, layers,
                 !dontSmooth, ScalableHeightMap.Shape.CONE, context
         );
@@ -851,7 +848,7 @@ public class BrushCommands {
             @Switch(name = 's', desc = "Disables smoothing")
                     boolean dontSmooth, InjectedValueAccess context
     )
-            throws WorldEditException, FileNotFoundException {
+            throws WorldEditException, IOException {
         terrainBrush(player, session, radius, image, rotation, yscale, true, randomRotate, layers,
                 !dontSmooth, ScalableHeightMap.Shape.CYLINDER, context
         );
@@ -886,7 +883,7 @@ public class BrushCommands {
             @Switch(name = 's', desc = "Disables smoothing")
                     boolean dontSmooth, InjectedValueAccess context
     )
-            throws WorldEditException, FileNotFoundException {
+            throws WorldEditException, IOException {
         terrainBrush(player, session, radius, image, rotation, yscale, true, randomRotate, layers,
                 !dontSmooth, ScalableHeightMap.Shape.CONE, context
         );
@@ -906,7 +903,7 @@ public class BrushCommands {
             Shape shape,
             InjectedValueAccess context
     )
-            throws WorldEditException, FileNotFoundException {
+            throws WorldEditException, IOException {
         worldEdit.checkMaxBrushRadius(
                 radius,
                 context.injectedValue(Key.of(Player.class)).orElseThrow(() -> new IllegalStateException("No player"))
@@ -936,17 +933,16 @@ public class BrushCommands {
         return "#clipboard".equalsIgnoreCase(image);
     }
 
-    private InputStream getHeightmapStream(String filename) throws FileNotFoundException {
+    private InputStream getHeightmapStream(String filename) throws IOException {
         if (filename == null || "none".equalsIgnoreCase(filename) || isClipboard(filename)) {
             return null;
         }
         String filenamePng = filename.endsWith(".png") ? filename : filename + ".png";
-        File file = new File(
-                Fawe.platform().getDirectory(),
-                Settings.settings().paths().heightmap() + File.separator + filenamePng
-        );
-        if (file.exists()) {
-            return new FileInputStream(file);
+        Path file = Fawe.platform().getPath()
+                .resolve(Settings.settings().paths().heightmap())
+                .resolve(filenamePng);
+        if (Files.exists(file)) {
+            return Files.newInputStream(file);
         }
         URI uri = ImageUtil.getImageURI(filename);
         return ImageUtil.getInputStream(uri);
@@ -1028,22 +1024,18 @@ public class BrushCommands {
         BrushTool tool = session.getBrushTool(player);
         if (tool != null) {
             root |= name.startsWith("../");
-            name = FileSystems.getDefault().getPath(name).getFileName().toString();
-            File folder = Fawe.platform().getPath().resolve("brushes").toFile();
+            name = Path.of(name).getFileName().toString();
+            Path folder = Fawe.platform().getPath().resolve("brushes");
             name = name.endsWith(".jsgz") ? name : name + ".jsgz";
-            File file;
+            Path file;
             if (root && player.hasPermission("worldedit.brush.save.other")) {
-                file = new File(folder, name);
+                file = folder.resolve(name);
             } else {
-                file = new File(folder, player.getUniqueId() + File.separator + name);
+                file = folder.resolve(player.getUniqueId().toString()).resolve(name);
             }
-            File parent = file.getParentFile();
-            if (!parent.exists()) {
-                parent.mkdirs();
-            }
-            file.createNewFile();
+            Files.createDirectories(file.getParent());
             try (DataOutputStream out = new DataOutputStream(
-                    new ParallelGZIPOutputStream(new FileOutputStream(file)))) {
+                    new ParallelGZIPOutputStream(Files.newOutputStream(file)))) {
                 out.writeUTF(tool.toString());
             } catch (Throwable e) {
                 e.printStackTrace();
@@ -1099,7 +1091,7 @@ public class BrushCommands {
                     int page
     ) throws WorldEditException {
         String baseCmd = "/brush loadbrush";
-        File dir = Fawe.platform().getPath().resolve("brushes").toFile();
+        Path dir = Fawe.platform().getPath().resolve("brushes");
         // TODO NOT IMPLEMENTED
         //        UtilityCommands.list(dir, actor, args, page, null, true, baseCmd);
     }

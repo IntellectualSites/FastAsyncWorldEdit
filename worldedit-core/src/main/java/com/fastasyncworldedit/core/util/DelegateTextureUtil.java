@@ -4,16 +4,16 @@ package com.fastasyncworldedit.core.util;
 import com.sk89q.worldedit.world.biome.BiomeType;
 import com.sk89q.worldedit.world.block.BlockType;
 
-import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.nio.file.Path;
 
 public class DelegateTextureUtil extends TextureUtil {
 
     private final TextureUtil parent;
 
     public DelegateTextureUtil(TextureUtil parent) throws FileNotFoundException {
-        super(parent.getFolder());
+        super(parent.getFolderPath());
         this.parent = parent;
     }
 
@@ -93,8 +93,8 @@ public class DelegateTextureUtil extends TextureUtil {
     }
 
     @Override
-    public File getFolder() {
-        return parent.getFolder();
+    public Path getFolderPath() {
+        return parent.getFolderPath();
     }
 
     @Override

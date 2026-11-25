@@ -3,7 +3,6 @@ package com.fastasyncworldedit.core.database;
 import com.fastasyncworldedit.core.Fawe;
 import com.fastasyncworldedit.core.configuration.Settings;
 import com.fastasyncworldedit.core.history.RollbackOptimizedHistory;
-import com.fastasyncworldedit.core.util.MainUtil;
 import com.fastasyncworldedit.core.util.collection.YieldIterable;
 import com.fastasyncworldedit.core.util.task.AsyncNotifyQueue;
 import com.sk89q.worldedit.internal.util.LogManagerCompat;
@@ -13,9 +12,10 @@ import com.sk89q.worldedit.world.World;
 import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nonnull;
-import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -34,7 +34,7 @@ public class RollbackDatabase extends AsyncNotifyQueue {
     private static final Logger LOGGER = LogManagerCompat.getLogger();
 
     private final String prefix;
-    private final File dbLocation;
+    private final Path dbLocation;
     private final World world;
     private final ConcurrentLinkedQueue<RollbackOptimizedHistory> historyChanges = new ConcurrentLinkedQueue<>();
     private Connection connection;
@@ -46,8 +46,7 @@ public class RollbackDatabase extends AsyncNotifyQueue {
         this.dbLocation = Fawe.platform().getPath()
                 .resolve(Settings.settings().paths().history())
                 .resolve(world.getName())
-                .resolve("summary.db")
-                .toFile();
+                .resolve("summary.db");
         connection = openConnection();
 
         try {
@@ -321,13 +320,18 @@ public class RollbackDatabase extends AsyncNotifyQueue {
         if (checkConnection()) {
             return connection;
         }
-        if (!Fawe.platform().getDirectory().exists()) {
-            Fawe.platform().getDirectory().mkdirs();
-        }
-        if (!dbLocation.exists()) {
+        Path parent = dbLocation.getParent();
+        if (parent != null) {
             try {
-                dbLocation.getParentFile().mkdirs();
-                dbLocation.createNewFile();
+                Files.createDirectories(parent);
+            } catch (IOException e) {
+                e.printStackTrace();
+                LOGGER.error("Unable to create the database directory!");
+            }
+        }
+        if (Files.notExists(dbLocation)) {
+            try {
+                Files.createFile(dbLocation);
             } catch (IOException e) {
                 e.printStackTrace();
                 LOGGER.error("Unable to create the database!");

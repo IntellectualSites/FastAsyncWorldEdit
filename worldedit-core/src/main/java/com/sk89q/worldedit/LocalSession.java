@@ -88,10 +88,11 @@ import org.enginehub.linbus.tree.LinTagType;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.ZoneId;
 import java.util.Calendar;
 import java.util.Collections;
@@ -260,32 +261,34 @@ public class LocalSession implements TextureHolder {
 
     private boolean loadHistoryChangeSets(UUID uuid, World world) {
         SparseBitSet set = new SparseBitSet();
-        final File folder = Fawe.platform().getPath()
+        final Path folder = Fawe.platform().getPath()
                 .resolve(Settings.settings().paths().history())
                 .resolve(world.getName())
-                .resolve(uuid.toString())
-                .toFile();
-        if (folder.isDirectory()) {
-            folder.listFiles(pathname -> {
-                String name = pathname.getName();
-                Integer val = null;
-                if (pathname.isDirectory()) {
-                    val = StringMan.toInteger(name, 0, name.length());
-
-                } else {
-                    int i = name.lastIndexOf('.');
-                    if (i != -1) {
-                        val = StringMan.toInteger(name, 0, i);
+                .resolve(uuid.toString());
+        if (Files.isDirectory(folder)) {
+            try (DirectoryStream<Path> entries = Files.newDirectoryStream(folder)) {
+                for (Path entry : entries) {
+                    String name = entry.getFileName().toString();
+                    Integer val = null;
+                    if (Files.isDirectory(entry)) {
+                        val = StringMan.toInteger(name, 0, name.length());
+                    } else {
+                        int i = name.lastIndexOf('.');
+                        if (i != -1) {
+                            val = StringMan.toInteger(name, 0, i);
+                        }
+                    }
+                    if (val != null) {
+                        set.set(val);
                     }
                 }
-                if (val != null) {
-                    set.set(val);
-                }
-                return false;
-            });
+            } catch (IOException | DirectoryIteratorException e) {
+                WorldEdit.logger.warn("Could not read history folder {}", folder, e);
+                set.clear();
+            }
         }
         if (!set.isEmpty()) {
-            historySize = MainUtil.getTotalSize(folder.toPath());
+            historySize = MainUtil.getTotalSize(folder);
             for (int index = set.nextSetBit(0); index != -1; index = set.nextSetBit(index + 1)) {
                 history.add(index);
             }
@@ -299,15 +302,14 @@ public class LocalSession implements TextureHolder {
         if (!Settings.settings().history().useDisk()) {
             return;
         }
-        File file = Fawe.platform().getPath()
+        Path file = Fawe.platform().getPath()
                 .resolve(Settings.settings().paths().history())
                 .resolve(world.getName())
                 .resolve(uuid.toString())
-                .resolve("index")
-                .toFile();
-        if (file.exists()) {
-            try (FaweInputStream is = new FaweInputStream(new FileInputStream(file))) {
-                historyNegativeIndex = Math.min(Math.max(0, is.readInt()), history.size());
+                .resolve("index");
+        if (Files.exists(file)) {
+            try (FaweInputStream is = new FaweInputStream(Files.newInputStream(file))) {
+                historyNegativeIndex = Math.clamp(is.readInt(), 0, history.size());
             } catch (IOException e) {
                 e.printStackTrace();
             }
@@ -320,27 +322,30 @@ public class LocalSession implements TextureHolder {
         if (world == null || !Settings.settings().history().useDisk()) {
             return;
         }
-        File file = Fawe.platform().getPath()
+        Path file = Fawe.platform().getPath()
                 .resolve(Settings.settings().paths().history())
                 // Use "unsafe" method here as world does not need to be loaded to save this information.
                 .resolve(world.getNameUnsafe())
                 .resolve(uuid.toString())
-                .resolve("index")
-                .toFile();
+                .resolve("index");
         if (getHistoryNegativeIndex() != 0) {
             try {
-                if (!file.exists()) {
-                    file.getParentFile().mkdirs();
-                    file.createNewFile();
+                if (!Files.exists(file)) {
+                    Files.createDirectories(file.getParent());
+                    Files.createFile(file);
                 }
-                try (FaweOutputStream os = new FaweOutputStream(new FileOutputStream(file))) {
+                try (FaweOutputStream os = new FaweOutputStream(Files.newOutputStream(file))) {
                     os.writeInt(getHistoryNegativeIndex());
                 }
             } catch (IOException e) {
                 e.printStackTrace();
             }
-        } else if (file.exists()) {
-            file.delete();
+        } else if (Files.exists(file)) {
+            try {
+                Files.delete(file);
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
         }
     }
     //FAWE end
@@ -485,13 +490,12 @@ public class LocalSession implements TextureHolder {
             return cs;
         }
         if (o instanceof Integer) {
-            File folder = Fawe.platform().getPath()
+            Path specific = Fawe.platform().getPath()
                     .resolve(Settings.settings().paths().history())
                     .resolve(currentWorld.getName())
                     .resolve(uuid.toString())
-                    .toFile();
-            File specific = new File(folder, o.toString());
-            if (specific.isDirectory()) {
+                    .resolve(o.toString());
+            if (Files.isDirectory(specific)) {
                 // TODO NOT IMPLEMENTED
 //                return new AnvilHistory(currentWorld.getName(), specific);
             } else {
@@ -927,10 +931,10 @@ public class LocalSession implements TextureHolder {
      * @throws ExecutionException                    if the computation threw an exception
      * @throws InterruptedException                  if the current thread was interrupted while waiting
      */
-    public void loadClipboardFromDisk(File file) throws FaweClipboardVersionMismatchException, ExecutionException,
+    public void loadClipboardFromDisk(Path file) throws FaweClipboardVersionMismatchException, ExecutionException,
             InterruptedException {
         synchronized (clipboardLock) {
-            if (file.exists() && file.length() > 5) {
+            if (hasClipboardData(file)) {
                 try {
                     if (getClipboard() != null) {
                         return;
@@ -945,6 +949,14 @@ public class LocalSession implements TextureHolder {
                 ClipboardHolder holder = new ClipboardHolder(clip);
                 setClipboard(holder);
             }
+        }
+    }
+
+    private static boolean hasClipboardData(Path file) {
+        try {
+            return Files.exists(file) && Files.size(file) > 5L;
+        } catch (IOException ignored) {
+            return false;
         }
     }
 
@@ -963,7 +975,12 @@ public class LocalSession implements TextureHolder {
                     }
                     Fawe.instance().submitUUIDKeyQueuedTask(uuid, () -> {
                         doc.close(); // Ensure closed before deletion
-                        doc.getFile().delete();
+                        try {
+                            Files.deleteIfExists(doc.getPath());
+                        } catch (IOException e) {
+                            //TODO Ask the others how they want to handle this, but for now, just throw a runtime exception
+                            throw new RuntimeException(e);
+                        }
                     });
                 }
             }

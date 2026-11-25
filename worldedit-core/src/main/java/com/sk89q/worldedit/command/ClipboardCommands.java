@@ -92,12 +92,12 @@ import org.enginehub.piston.annotation.param.Arg;
 import org.enginehub.piston.annotation.param.ArgFlag;
 import org.enginehub.piston.annotation.param.Switch;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URI;
 import java.net.URL;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -329,7 +329,12 @@ public class ClipboardCommands {
             }
             Fawe.instance().submitUUIDKeyQueuedTask(actor.getUniqueId(), () -> {
                 clipboard.close();
-                doc.getFile().delete();
+                try {
+                    Files.deleteIfExists(doc.getPath());
+                } catch (IOException e2) {
+                    //TODO Ask the others how we want to handle this, for now just throw a runtime exception
+                    throw new RuntimeException(e2);
+                }
             });
             throw e;
         }
@@ -362,15 +367,15 @@ public class ClipboardCommands {
         URL url;
         if (holder instanceof MultiClipboardHolder) {
             MultiClipboardHolder multi = (MultiClipboardHolder) holder;
-            Set<File> files = new HashSet<>();
+            Set<Path> files = new HashSet<>();
             Set<URI> invalid = new HashSet<>();
             for (ClipboardHolder cur : multi.getHolders()) {
                 if (cur instanceof URIClipboardHolder) {
                     URIClipboardHolder uriHolder = (URIClipboardHolder) cur;
                     URI uri = uriHolder.getUri();
-                    File file = new File(uri.getPath());
-                    if (file.exists() && file.isFile()) {
-                        files.add(file.getAbsoluteFile());
+                    Path file = Path.of(uri.getPath());
+                    if (Files.isRegularFile(file)) {
+                        files.add(file.toAbsolutePath());
                     } else if (!uri.getPath().isEmpty()) {
                         invalid.add(uri);
                     }
@@ -378,18 +383,18 @@ public class ClipboardCommands {
             }
 
             final LocalConfiguration config = WorldEdit.getInstance().getConfiguration();
-            final File working = WorldEdit.getInstance().getWorkingDirectoryFile(config.saveDir).getAbsoluteFile();
+            final Path working = WorldEdit.getInstance().getWorkingDirectoryPath(config.saveDir).toAbsolutePath();
 
             url = MainUtil.upload(null, null, "zip", (OutputStream out) -> {
                 try (ZipOutputStream zos = new ZipOutputStream(out)) {
-                    for (File file : files) {
-                        String fileName = file.getName();
+                    for (Path file : files) {
+                        String fileName = file.getFileName().toString();
                         if (MainUtil.isInSubDirectory(working, file)) {
-                            fileName = working.toURI().relativize(file.toURI()).getPath();
+                            fileName = working.toUri().relativize(file.toUri()).getPath();
                         }
                         ZipEntry ze = new ZipEntry(fileName);
                         zos.putNextEntry(ze);
-                        Files.copy(file.toPath(), zos);
+                        Files.copy(file, zos);
                         zos.closeEntry();
                     }
                 } catch (IOException e) {
@@ -677,7 +682,12 @@ public class ClipboardCommands {
                 continue;
             }
             doc.close(); // Ensure closed before deletion
-            doc.getFile().delete();
+            try {
+                Files.deleteIfExists(doc.getPath());
+            } catch (IOException e) {
+                //TODO Ask the others how we want to handle this, for now just throw a runtime exception
+                throw new RuntimeException(e);
+            }
         }
         //FAWE end
         session.setClipboard(null);

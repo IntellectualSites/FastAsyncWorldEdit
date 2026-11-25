@@ -21,9 +21,10 @@ import com.sk89q.worldedit.world.World;
 import org.apache.logging.log4j.Logger;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -41,12 +42,12 @@ public class DiskStorageHistory extends FaweStreamChangeSet {
     private static final Map<String, Map<UUID, Integer>> NEXT_INDEX = new ConcurrentHashMap<>();
 
     private UUID uuid;
-    private File bdFile;
-    private File bioFile;
-    private File nbtfFile;
-    private File nbttFile;
-    private File entfFile;
-    private File enttFile;
+    private Path bdFile;
+    private Path bioFile;
+    private Path nbtfFile;
+    private Path nbttFile;
+    private Path entfFile;
+    private Path enttFile;
 
     /*
      * Block data
@@ -77,11 +78,10 @@ public class DiskStorageHistory extends FaweStreamChangeSet {
     }
 
     private void init(UUID uuid, String worldName) {
-        final File folder = Fawe.platform().getPath()
+        final Path folder = Fawe.platform().getPath()
                 .resolve(Settings.settings().paths().history())
                 .resolve(worldName)
-                .resolve(uuid.toString())
-                .toFile();
+                .resolve(uuid.toString());
 
         final int max = NEXT_INDEX.computeIfAbsent(worldName, _worldName -> new ConcurrentHashMap<>())
                 .compute(uuid, (_uuid, id) -> (id == null ? MainUtil.getMaxFileId(folder) : id) + 1) - 1;
@@ -94,31 +94,39 @@ public class DiskStorageHistory extends FaweStreamChangeSet {
         init(uuid, index);
     }
 
-    public DiskStorageHistory(File folder, World world, UUID uuid, int i) {
+    /**
+     * Create a history object whose files are located in the given folder.
+     *
+     * @param folder the folder containing the history files
+     * @param world  the world the edit was made in
+     * @param uuid   the uuid of the actor who made the edit
+     * @param i      the index of the edit
+     * @since 3.0.0
+     */
+    public DiskStorageHistory(Path folder, World world, UUID uuid, int i) {
         super(world);
         this.uuid = uuid;
         this.index = i;
         initFiles(folder);
     }
 
-    private void initFiles(File folder) {
-        nbtfFile = new File(folder, index + ".nbtf");
-        nbttFile = new File(folder, index + ".nbtt");
-        entfFile = new File(folder, index + ".entf");
-        enttFile = new File(folder, index + ".entt");
+    private void initFiles(Path folder) {
+        nbtfFile = folder.resolve(index + ".nbtf");
+        nbttFile = folder.resolve(index + ".nbtt");
+        entfFile = folder.resolve(index + ".entf");
+        enttFile = folder.resolve(index + ".entt");
         //Switch file ending due to new (sort-of) format. (Added e for Extended height)
-        bdFile = new File(folder, index + ".bd");
-        bioFile = new File(folder, index + ".bio");
+        bdFile = folder.resolve(index + ".bd");
+        bioFile = folder.resolve(index + ".bio");
     }
 
     private void init(UUID uuid, int i) {
         this.uuid = uuid;
         this.index = i;
-        File folder = Fawe.platform().getPath()
+        Path folder = Fawe.platform().getPath()
                 .resolve(Settings.settings().paths().history())
                 .resolve(getWorld().getName())
-                .resolve(uuid.toString())
-                .toFile();
+                .resolve(uuid.toString());
         initFiles(folder);
     }
 
@@ -132,12 +140,13 @@ public class DiskStorageHistory extends FaweStreamChangeSet {
     }
 
     public void deleteFiles() {
-        bdFile.delete();
-        nbtfFile.delete();
-        nbttFile.delete();
-        entfFile.delete();
-        enttFile.delete();
-        bioFile.delete();
+        for (Path file : List.of(bdFile, nbtfFile, nbttFile, entfFile, enttFile, bioFile)) {
+            try {
+                Files.deleteIfExists(file);
+            } catch (IOException e) {
+                LOGGER.warn("Could not delete history file {}", file, e);
+            }
+        }
     }
 
     public void undo(Actor actor, Region[] regions) {
@@ -175,28 +184,60 @@ public class DiskStorageHistory extends FaweStreamChangeSet {
         return uuid;
     }
 
-    public File getBDFile() {
+    /**
+     * @since 3.0.0
+     */
+    public Path getBDPath() {
         return bdFile;
     }
 
-    public File getNbtfFile() {
+    /**
+     * @since 3.0.0
+     */
+    public Path getNbtfPath() {
         return nbtfFile;
     }
 
-    public File getNbttFile() {
+    /**
+     * @since 3.0.0
+     */
+    public Path getNbttPath() {
         return nbttFile;
     }
 
-    public File getEntfFile() {
+    /**
+     * @since 3.0.0
+     */
+    public Path getEntfPath() {
         return entfFile;
     }
 
-    public File getEnttFile() {
+    /**
+     * @since 3.0.0
+     */
+    public Path getEnttPath() {
         return enttFile;
     }
 
-    public File getBioFile() {
+    /**
+     * @since 3.0.0
+     */
+    public Path getBioPath() {
         return bioFile;
+    }
+
+    /**
+     * Get the last modification time of this edit's block history file.
+     *
+     * @return the time in milliseconds since the epoch, or {@code 0} if the file does not exist or cannot be read
+     * @since 3.0.0
+     */
+    public long getLastModified() {
+        try {
+            return Files.getLastModifiedTime(bdFile).toMillis();
+        } catch (IOException e) {
+            return 0L;
+        }
     }
 
     public int getIndex() {
@@ -267,9 +308,20 @@ public class DiskStorageHistory extends FaweStreamChangeSet {
         }
     }
 
+    /**
+     * Equivalent of {@link File#length()}: a missing or unreadable file counts as empty.
+     */
+    private static long sizeOf(Path file) {
+        try {
+            return Files.size(file);
+        } catch (IOException e) {
+            return 0L;
+        }
+    }
+
     @Override
     public int getCompressedSize() {
-        return bdFile.exists() ? (int) bdFile.length() : 0;
+        return (int) sizeOf(bdFile);
     }
 
     @Override
@@ -279,26 +331,12 @@ public class DiskStorageHistory extends FaweStreamChangeSet {
 
     @Override
     public long getSizeOnDisk() {
-        int total = 0;
-        if (bdFile.exists()) {
-            total += bdFile.length();
-        }
-        if (bioFile.exists()) {
-            total += bioFile.length();
-        }
-        if (nbtfFile.exists()) {
-            total += nbtfFile.length();
-        }
-        if (nbttFile.exists()) {
-            total += nbttFile.length();
-        }
-        if (entfFile.exists()) {
-            total += entfFile.length();
-        }
-        if (enttFile.exists()) {
-            total += enttFile.length();
-        }
-        return total;
+        return sizeOf(bdFile)
+                + sizeOf(bioFile)
+                + sizeOf(nbtfFile)
+                + sizeOf(nbttFile)
+                + sizeOf(entfFile)
+                + sizeOf(enttFile);
     }
 
     @Override
@@ -307,9 +345,8 @@ public class DiskStorageHistory extends FaweStreamChangeSet {
             return osBD;
         }
         synchronized (this) {
-            bdFile.getParentFile().mkdirs();
-            bdFile.createNewFile();
-            osBD = getCompressedOS(new FileOutputStream(bdFile));
+            Files.createDirectories(bdFile.getParent());
+            osBD = getCompressedOS(Files.newOutputStream(bdFile));
             writeHeader(osBD, x, y, z);
             return osBD;
         }
@@ -321,9 +358,8 @@ public class DiskStorageHistory extends FaweStreamChangeSet {
             return osBIO;
         }
         synchronized (this) {
-            bioFile.getParentFile().mkdirs();
-            bioFile.createNewFile();
-            osBIO = getCompressedOS(new FileOutputStream(bioFile));
+            Files.createDirectories(bioFile.getParent());
+            osBIO = getCompressedOS(Files.newOutputStream(bioFile));
             return osBIO;
         }
     }
@@ -333,9 +369,8 @@ public class DiskStorageHistory extends FaweStreamChangeSet {
         if (osENTCT != null) {
             return osENTCT;
         }
-        enttFile.getParentFile().mkdirs();
-        enttFile.createNewFile();
-        osENTCT = new NBTOutputStream(getCompressedOS(new FileOutputStream(enttFile)));
+        Files.createDirectories(enttFile.getParent());
+        osENTCT = new NBTOutputStream(getCompressedOS(Files.newOutputStream(enttFile)));
         return osENTCT;
     }
 
@@ -344,9 +379,8 @@ public class DiskStorageHistory extends FaweStreamChangeSet {
         if (osENTCF != null) {
             return osENTCF;
         }
-        entfFile.getParentFile().mkdirs();
-        entfFile.createNewFile();
-        osENTCF = new NBTOutputStream(getCompressedOS(new FileOutputStream(entfFile)));
+        Files.createDirectories(entfFile.getParent());
+        osENTCF = new NBTOutputStream(getCompressedOS(Files.newOutputStream(entfFile)));
         return osENTCF;
     }
 
@@ -355,9 +389,8 @@ public class DiskStorageHistory extends FaweStreamChangeSet {
         if (osNBTT != null) {
             return osNBTT;
         }
-        nbttFile.getParentFile().mkdirs();
-        nbttFile.createNewFile();
-        osNBTT = new NBTOutputStream(getCompressedOS(new FileOutputStream(nbttFile)));
+        Files.createDirectories(nbttFile.getParent());
+        osNBTT = new NBTOutputStream(getCompressedOS(Files.newOutputStream(nbttFile)));
         return osNBTT;
     }
 
@@ -366,19 +399,18 @@ public class DiskStorageHistory extends FaweStreamChangeSet {
         if (osNBTF != null) {
             return osNBTF;
         }
-        nbtfFile.getParentFile().mkdirs();
-        nbtfFile.createNewFile();
-        osNBTF = new NBTOutputStream(getCompressedOS(new FileOutputStream(nbtfFile)));
+        Files.createDirectories(nbtfFile.getParent());
+        osNBTF = new NBTOutputStream(getCompressedOS(Files.newOutputStream(nbtfFile)));
         return osNBTF;
     }
 
     @Override
     public FaweInputStream getBlockIS() throws IOException {
-        if (!bdFile.exists()) {
+        if (!Files.exists(bdFile)) {
             return null;
         }
         try {
-            FaweInputStream is = MainUtil.getCompressedIS(new FileInputStream(bdFile));
+            FaweInputStream is = MainUtil.getCompressedIS(Files.newInputStream(bdFile));
             readHeader(is);
             return is;
         } catch (IOException e) {
@@ -389,72 +421,72 @@ public class DiskStorageHistory extends FaweStreamChangeSet {
 
     @Override
     public FaweInputStream getBiomeIS() throws IOException {
-        if (!bioFile.exists()) {
+        if (!Files.exists(bioFile)) {
             return null;
         }
         try {
-            return MainUtil.getCompressedIS(new FileInputStream(bioFile));
+            return MainUtil.getCompressedIS(Files.newInputStream(bioFile));
         } catch (IOException e) {
-            LOGGER.error("Could not load biome history file {}", bdFile);
+            LOGGER.error("Could not load biome history file {}", bioFile);
             throw e;
         }
     }
 
     @Override
     public NBTInputStream getEntityCreateIS() throws IOException {
-        if (!enttFile.exists()) {
+        if (!Files.exists(enttFile)) {
             return null;
         }
         try {
-            return new NBTInputStream(MainUtil.getCompressedIS(new FileInputStream(enttFile)));
+            return new NBTInputStream(MainUtil.getCompressedIS(Files.newInputStream(enttFile)));
         } catch (IOException e) {
-            LOGGER.error("Could not load entity create history file {}", bdFile);
+            LOGGER.error("Could not load entity create history file {}", enttFile);
             throw e;
         }
     }
 
     @Override
     public NBTInputStream getEntityRemoveIS() throws IOException {
-        if (!entfFile.exists()) {
+        if (!Files.exists(entfFile)) {
             return null;
         }
         try {
-            return new NBTInputStream(MainUtil.getCompressedIS(new FileInputStream(entfFile)));
+            return new NBTInputStream(MainUtil.getCompressedIS(Files.newInputStream(entfFile)));
         } catch (IOException e) {
-            LOGGER.error("Could not load entity remove history file {}", bdFile);
+            LOGGER.error("Could not load entity remove history file {}", entfFile);
             throw e;
         }
     }
 
     @Override
     public NBTInputStream getTileCreateIS() throws IOException {
-        if (!nbttFile.exists()) {
+        if (!Files.exists(nbttFile)) {
             return null;
         }
         try {
-            return new NBTInputStream(MainUtil.getCompressedIS(new FileInputStream(nbttFile)));
+            return new NBTInputStream(MainUtil.getCompressedIS(Files.newInputStream(nbttFile)));
         } catch (IOException e) {
-            LOGGER.error("Could not load tile create history file {}", bdFile);
+            LOGGER.error("Could not load tile create history file {}", nbttFile);
             throw e;
         }
     }
 
     @Override
     public NBTInputStream getTileRemoveIS() throws IOException {
-        if (!nbtfFile.exists()) {
+        if (!Files.exists(nbtfFile)) {
             return null;
         }
         try {
-            return new NBTInputStream(MainUtil.getCompressedIS(new FileInputStream(nbtfFile)));
+            return new NBTInputStream(MainUtil.getCompressedIS(Files.newInputStream(nbtfFile)));
         } catch (IOException e) {
-            LOGGER.error("Could not load tile remove history file {}", bdFile);
+            LOGGER.error("Could not load tile remove history file {}", nbtfFile);
             throw e;
         }
     }
 
     @Override
     public SimpleChangeSetSummary summarize(Region region, boolean shallow) {
-        if (bdFile.exists()) {
+        if (Files.exists(bdFile)) {
             return super.summarize(region, shallow);
         }
         return null;
@@ -463,8 +495,8 @@ public class DiskStorageHistory extends FaweStreamChangeSet {
     public IntPair readHeader() {
         int ox = getOriginX();
         int oz = getOriginZ();
-        if (ox == 0 && oz == 0 && bdFile.exists()) {
-            try (var fis = new FileInputStream(bdFile); var gis = MainUtil.getCompressedIS(fis)) {
+        if (ox == 0 && oz == 0 && Files.exists(bdFile)) {
+            try (var is = Files.newInputStream(bdFile); var gis = MainUtil.getCompressedIS(is)) {
                 // skip mode
                 gis.skipFully(1);
                 // skip version

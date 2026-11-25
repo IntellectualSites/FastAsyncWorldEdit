@@ -3,7 +3,6 @@ package com.sk89q.worldedit.extent.clipboard.io;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-import java.io.File;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Path;
@@ -12,44 +11,44 @@ import java.util.Set;
 class ClipboardFormatsTest {
 
     @Test
-    void findByFile() {
+    void findByPath() {
         Assertions.assertSame(
                 BuiltInClipboardFormat.SPONGE_V1_SCHEMATIC,
-                ClipboardFormats.findByFile(getTestSchematic("sponge1.schem"))
+                ClipboardFormats.findByPath(getTestSchematic("sponge1.schem"))
         );
         Assertions.assertSame(
                 BuiltInClipboardFormat.FAST_V2,
-                ClipboardFormats.findByFile(getTestSchematic("sponge2.schem"))
+                ClipboardFormats.findByPath(getTestSchematic("sponge2.schem"))
         );
         Assertions.assertSame(
                 BuiltInClipboardFormat.FAST_V3,
-                ClipboardFormats.findByFile(getTestSchematic("sponge3.schem"))
+                ClipboardFormats.findByPath(getTestSchematic("sponge3.schem"))
         );
         Assertions.assertSame(
                 BuiltInClipboardFormat.MCEDIT_SCHEMATIC,
-                ClipboardFormats.findByFile(getTestSchematic("mcedit.mce"))
+                ClipboardFormats.findByPath(getTestSchematic("mcedit.mce"))
         );
         Assertions.assertSame(
                 BuiltInClipboardFormat.MINECRAFT_STRUCTURE,
-                ClipboardFormats.findByFile(getTestSchematic("minecraft_structure.nbt"))
+                ClipboardFormats.findByPath(getTestSchematic("minecraft_structure.nbt"))
         );
         Assertions.assertSame(
                 BuiltInClipboardFormat.PNG,
-                ClipboardFormats.findByFile(getTestSchematic("1x1.png"))
+                ClipboardFormats.findByPath(getTestSchematic("1x1.png"))
         );
 
         Assertions.assertNull(
-                ClipboardFormats.findByFile(getTestSchematic("custom_format.xyz"))
+                ClipboardFormats.findByPath(getTestSchematic("custom_format.xyz"))
         );
         ClipboardFormats.registerClipboardFormat(new CustomTestingClipboardFormat());
         Assertions.assertInstanceOf(
                 CustomTestingClipboardFormat.class,
-                ClipboardFormats.findByFile(getTestSchematic("custom_format.xyz"))
+                ClipboardFormats.findByPath(getTestSchematic("custom_format.xyz"))
         );
     }
 
-    private static File getTestSchematic(String name) {
-        return Path.of("src", "test", "resources", "fastasyncworldedit", "schematics", name).toFile();
+    private static Path getTestSchematic(String name) {
+        return Path.of("src", "test", "resources", "fastasyncworldedit", "schematics", name);
     }
 
     private static final class CustomTestingClipboardFormat implements ClipboardFormat {
@@ -60,8 +59,8 @@ class ClipboardFormatsTest {
         }
 
         @Override
-        public boolean isFormat(final File file) {
-            return file.getName().endsWith(".xyz");
+        public boolean isFormat(final Path file) {
+            return file.getFileName().toString().endsWith(".xyz");
         }
 
         @Override

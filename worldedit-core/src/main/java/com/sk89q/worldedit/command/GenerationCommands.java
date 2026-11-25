@@ -68,6 +68,7 @@ import org.jetbrains.annotations.Range;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.List;
@@ -698,7 +699,7 @@ public class GenerationCommands {
             @Arg(desc = "BlockVector2", def = "") BlockVector2 dimensions
     ) throws WorldEditException, IOException, URISyntaxException {
         TextureUtil tu = Fawe.instance().getCachedTextureUtil(randomize, 0, threshold);
-        URL url = new URL(imageURL);
+        URL url = URI.create(imageURL).toURL();
         MainUtil.checkImageHost(url.toURI());
         if (dimensions != null) {
             checkCommandArgument(

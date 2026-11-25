@@ -83,9 +83,12 @@ import org.enginehub.piston.annotation.param.Switch;
 import javax.imageio.ImageIO;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.URI;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.DecimalFormat;
@@ -110,6 +113,8 @@ import static com.sk89q.worldedit.command.util.Logging.LogMode.PLACEMENT;
  */
 @CommandContainer(superTypes = CommandPermissionsConditionGenerator.Registration.class)
 public class UtilityCommands {
+
+    private static final String SEPARATOR = FileSystems.getDefault().getSeparator();
 
     private final WorldEdit we;
 
@@ -142,23 +147,24 @@ public class UtilityCommands {
             @Arg(name = "max", desc = "int", def = "200") int max
     ) throws IOException {
         actor.print(TextComponent.of("Please wait while we generate the minified heightmaps."));
-        File srcFolder = Fawe.platform().getPath().resolve(Settings.settings().paths().heightmap()).toFile();
+        Path srcFolder = Fawe.platform().getPath().resolve(Settings.settings().paths().heightmap()).toAbsolutePath();
 
         Path webSrc = Fawe.platform().getPath().resolve("web").resolve("heightmap");
         Path minImages = webSrc.resolve("images").resolve("min");
         Path maxImages = webSrc.resolve("images").resolve("max");
-        final int sub = srcFolder.getAbsolutePath().length();
         List<String> images = new ArrayList<>();
         MainUtil.iterateFiles(srcFolder, file -> {
-            String s = file.getName().substring(file.getName().lastIndexOf('.')).toLowerCase(Locale.ROOT);
+            String fileName = file.getFileName().toString();
+            int dot = fileName.lastIndexOf('.');
+            if (dot == -1) {
+                return;
+            }
+            String s = fileName.substring(dot).toLowerCase(Locale.ROOT);
             if (!s.equals(".png") && !s.equals(".jpeg")) {
                 return;
             }
             try {
-                String name = file.getAbsolutePath().substring(sub);
-                if (name.startsWith(File.separator)) {
-                    name = name.replaceFirst(java.util.regex.Pattern.quote(File.separator), "");
-                }
+                String name = srcFolder.relativize(file.toAbsolutePath()).toString();
                 BufferedImage img = MainUtil.readImage(file);
                 BufferedImage minImg = ImageUtil.getScaledInstance(
                         img,
@@ -179,8 +185,11 @@ public class UtilityCommands {
                 Path maxFile = maxImages.resolve(name);
                 Files.createDirectories(minFile.getParent());
                 Files.createDirectories(maxFile.getParent());
-                ImageIO.write(minImg, "png", minFile.toFile());
-                ImageIO.write(maxImg, "png", maxFile.toFile());
+                try (OutputStream minOut = Files.newOutputStream(minFile);
+                     OutputStream maxOut = Files.newOutputStream(maxFile)) {
+                    ImageIO.write(minImg, "png", minOut);
+                    ImageIO.write(maxImg, "png", maxOut);
+                }
                 images.add(name);
             } catch (IOException e) {
                 throw new RuntimeException(e);
@@ -189,7 +198,7 @@ public class UtilityCommands {
         StringBuilder config = new StringBuilder();
         config.append("var images = [\n");
         for (String image : images) {
-            config.append('"').append(image.replace(File.separator, "/")).append("\",\n");
+            config.append('"').append(image.replace(SEPARATOR, "/")).append("\",\n");
         }
         config.append("];\n");
         config.append("// The low res images (they should all be the same size)\n");
@@ -857,10 +866,11 @@ public class UtilityCommands {
         }
     }
 
-    public static List<Map.Entry<URI, String>> filesToEntry(final File root, final List<File> files, final UUID uuid) {
+    public static List<Map.Entry<URI, String>> filesToEntry(final Path root, final List<Path> files, final UUID uuid) {
         return files.stream()
                 .map(input -> { // Keep this functional, as transform is evaluated lazily
-                    URI uri = input.toURI();
+                    // File#toURI to match the URIs held by URIClipboardHolder
+                    URI uri = input.toFile().toURI();
                     String path = getPath(root, input, uuid);
                     return new SimpleEntry<>(uri, path);
                 }).collect(Collectors.toList());
@@ -874,7 +884,7 @@ public class UtilityCommands {
     }
 
     public static List<Component> entryToComponent(
-            File root,
+            Path root,
             List<Map.Entry<URI, String>> entries,
             Function<URI, Boolean> isLoaded,
             QuadFunction<String, String, URIType, Boolean, Component> adapter
@@ -890,9 +900,9 @@ public class UtilityCommands {
             String name = path;
             String uriStr = uri.toString();
             if (uriStr.startsWith("file:/")) {
-                File file = new File(uri.getPath());
-                name = file.getName();
-                if (file.isDirectory()) {
+                Path file = Path.of(uri);
+                name = file.getFileName().toString();
+                if (Files.isDirectory(file)) {
                     type = URIType.DIRECTORY;
                 } else {
                     if (name.indexOf('.') != -1) {
@@ -916,8 +926,8 @@ public class UtilityCommands {
         }).collect(Collectors.toList());
     }
 
-    public static List<File> getFiles(
-            File dir,
+    public static List<Path> getFiles(
+            Path dir,
             Actor actor,
             List<String> args,
             String formatName,
@@ -925,7 +935,7 @@ public class UtilityCommands {
             boolean oldFirst,
             boolean newFirst
     ) {
-        List<File> fileList = new LinkedList<>();
+        List<Path> fileList = new LinkedList<>();
         getFiles(dir, actor, args, formatName, playerFolder, fileList::add);
 
         if (fileList.isEmpty()) {
@@ -936,21 +946,21 @@ public class UtilityCommands {
         final int sortType = oldFirst ? -1 : newFirst ? 1 : 0;
         // cleanup file list
         fileList.sort((f1, f2) -> {
-            boolean dir1 = f1.isDirectory();
-            boolean dir2 = f2.isDirectory();
+            boolean dir1 = Files.isDirectory(f1);
+            boolean dir2 = Files.isDirectory(f2);
             if (dir1 != dir2) {
                 return dir1 ? -1 : 1;
             }
             int res;
             if (sortType == 0) { // use name by default
-                int p = f1.getParent().compareTo(f2.getParent());
+                int p = f1.getParent().toString().compareTo(f2.getParent().toString());
                 if (p == 0) { // same parent, compare names
-                    res = f1.getName().compareTo(f2.getName());
+                    res = f1.getFileName().toString().compareTo(f2.getFileName().toString());
                 } else { // different parent, sort by that
                     res = p;
                 }
             } else {
-                res = Long.compare(f1.lastModified(), f2.lastModified()); // use date if there is a flag
+                res = Long.compare(lastModified(f1), lastModified(f2)); // use date if there is a flag
                 if (sortType == 1) {
                     res = -res; // flip date for newest first instead of oldest first
                 }
@@ -962,20 +972,20 @@ public class UtilityCommands {
     }
 
     public static void getFiles(
-            File dir,
+            Path dir,
             Actor actor,
             List<String> args,
             String formatName,
             boolean playerFolder,
-            Consumer<File> forEachFile
+            Consumer<Path> forEachFile
     ) {
-        Consumer<File> rootFunction = forEachFile;
+        Consumer<Path> rootFunction = forEachFile;
         //schem list all <path>
 
         int len = args.size();
         List<String> filters = new ArrayList<>();
 
-        String dirFilter = File.separator;
+        String dirFilter = SEPARATOR;
 
         boolean listMine = false;
         boolean listGlobal = !Settings.settings().paths().perPlayerSchematics();
@@ -989,19 +999,19 @@ public class UtilityCommands {
                         listGlobal = true;
                     }
                     default -> {
-                        if (arg.endsWith("/") || arg.endsWith(File.separator)) {
-                            arg = arg.replace("/", File.separator);
+                        if (arg.endsWith("/") || arg.endsWith(SEPARATOR)) {
+                            arg = arg.replace("/", SEPARATOR);
                             String newDirFilter = dirFilter + arg;
-                            boolean exists =
-                                    new File(dir, newDirFilter).exists() || playerFolder && MainUtil
-                                            .resolveRelative(
-                                                    new File(dir, actor.getUniqueId() + newDirFilter)).exists();
+                            Path globalDir = Path.of(dir.toString(), newDirFilter);
+                            Path playerDir = Path.of(dir.toString(), actor.getUniqueId() + newDirFilter);
+                            boolean exists = Files.exists(globalDir)
+                                    || playerFolder && Files.exists(MainUtil.resolveRelative(playerDir));
                             if (!exists) {
-                                arg = arg.substring(0, arg.length() - File.separator.length());
+                                arg = arg.substring(0, arg.length() - SEPARATOR.length());
                                 if (arg.length() > 3 && arg.length() <= 16) {
                                     UUID fromName = Fawe.platform().getUUID(arg);
                                     if (fromName != null) {
-                                        newDirFilter = dirFilter + fromName + File.separator;
+                                        newDirFilter = dirFilter + fromName + SEPARATOR;
                                         listGlobal = true;
                                     }
                                 }
@@ -1018,12 +1028,12 @@ public class UtilityCommands {
             listMine = true;
         }
 
-        List<File> toFilter = new ArrayList<>();
+        List<Path> toFilter = new ArrayList<>();
         if (!filters.isEmpty()) {
             forEachFile = new DelegateConsumer<>(forEachFile) {
                 @Override
-                public void accept(File file) {
-                    toFilter.add(file);
+                public void accept(Path path) {
+                    toFilter.add(path);
                 }
             };
         }
@@ -1032,36 +1042,38 @@ public class UtilityCommands {
             final ClipboardFormat cf = ClipboardFormats.findByAlias(formatName);
             forEachFile = new DelegateConsumer<>(forEachFile) {
                 @Override
-                public void accept(File file) {
-                    if (cf.isFormat(file)) {
-                        super.accept(file);
+                public void accept(Path path) {
+                    if (cf.isFormat(path)) {
+                        super.accept(path);
                     }
                 }
             };
         } else {
             forEachFile = new DelegateConsumer<>(forEachFile) {
                 @Override
-                public void accept(File file) {
+                public void accept(Path file) {
                     if (!file.toString().endsWith(".cached")) {
                         super.accept(file);
                     }
                 }
             };
         }
+        var path = Path.of(dir.toString(), dirFilter);
         if (playerFolder) {
             if (listMine) {
-                File playerDir = MainUtil.resolveRelative(new File(dir, actor.getUniqueId() + dirFilter));
+                Path playerDir = MainUtil.resolveRelative(Path.of(dir.toString(), actor.getUniqueId() + dirFilter));
                 //FAWE start - Schematic list other permission
                 if (!actor.hasPermission("worldedit.schematic.list.other") && StringMan.containsUuid(dirFilter)) {
                     return;
                 }
-                if (playerDir.exists()) {
+                if (Files.exists(playerDir)) {
                     if (!actor.hasPermission("worldedit.schematic.list.other")) {
                         forEachFile = new DelegateConsumer<>(forEachFile) {
                             @Override
-                            public void accept(File f) {
+                            public void accept(Path f) {
                                 try {
-                                    if (f.isDirectory() && !UUID.fromString(f.getName()).equals(actor.getUniqueId())) { // Ignore
+                                    if (Files.isDirectory(f) && !UUID.fromString(f.getFileName().toString())
+                                            .equals(actor.getUniqueId())) { // Ignore
                                         // directories of other players
                                         return;
                                     }
@@ -1072,17 +1084,17 @@ public class UtilityCommands {
                         };
                     }
                     //FAWE end
-                    allFiles(playerDir.listFiles(), false, forEachFile);
+                    allFiles(playerDir, false, forEachFile);
                 }
             }
             if (listGlobal) {
-                File rel = MainUtil.resolveRelative(new File(dir, dirFilter));
+                Path rel = MainUtil.resolveRelative(path);
                 forEachFile = new DelegateConsumer<>(forEachFile) {
                     @Override
-                    public void accept(File f) {
+                    public void accept(Path f) {
                         try {
-                            if (f.isDirectory()) {
-                                UUID.fromString(f.getName());
+                            if (Files.isDirectory(f)) {
+                                UUID.fromString(f.getFileName().toString());
                                 return;
                             }
                         } catch (IllegalArgumentException ignored) {
@@ -1090,40 +1102,40 @@ public class UtilityCommands {
                         super.accept(f);
                     }
                 };
-                if (rel.exists()) {
-                    allFiles(rel.listFiles(), false, forEachFile);
+                if (Files.exists(rel)) {
+                    allFiles(rel, false, forEachFile);
                 }
             }
         } else {
-            File rel = MainUtil.resolveRelative(new File(dir, dirFilter));
-            if (rel.exists()) {
-                allFiles(rel.listFiles(), false, forEachFile);
+            Path rel = MainUtil.resolveRelative(path);
+            if (Files.exists(rel)) {
+                allFiles(rel, false, forEachFile);
             }
         }
         if (!filters.isEmpty() && !toFilter.isEmpty()) {
-            List<File> result = filter(toFilter, filters);
-            for (File file : result) {
+            List<Path> result = filter(toFilter, filters);
+            for (Path file : result) {
                 rootFunction.accept(file);
             }
         }
     }
 
-    private static List<File> filter(List<File> fileList, List<String> filters) {
+    private static List<Path> filter(List<Path> fileList, List<String> filters) {
         String[] normalizedNames = new String[fileList.size()];
         for (int i = 0; i < fileList.size(); i++) {
-            String normalized = fileList.get(i).getName().toLowerCase(Locale.ROOT);
+            String normalized = fileList.get(i).getFileName().toString().toLowerCase(Locale.ROOT);
             if (normalized.startsWith("../")) {
                 normalized = normalized.substring(3);
             }
-            normalizedNames[i] = normalized.replace("/", File.separator);
+            normalizedNames[i] = normalized.replace("/", SEPARATOR);
         }
 
         for (String filter : filters) {
             if (fileList.isEmpty()) {
                 return fileList;
             }
-            String lowerFilter = filter.toLowerCase(Locale.ROOT).replace("/", File.separator);
-            List<File> newList = new ArrayList<>();
+            String lowerFilter = filter.toLowerCase(Locale.ROOT).replace("/", SEPARATOR);
+            List<Path> newList = new ArrayList<>();
 
             for (int i = 0; i < normalizedNames.length; i++) {
                 if (normalizedNames[i].startsWith(lowerFilter)) {
@@ -1157,39 +1169,55 @@ public class UtilityCommands {
         return fileList;
     }
 
-    public static void allFiles(File[] files, boolean recursive, Consumer<File> task) {
-        if (files == null || files.length == 0) {
-            return;
-        }
-        for (File f : files) {
-            if (f.isDirectory()) {
-                if (recursive) {
-                    allFiles(f.listFiles(), recursive, task);
+    public static void allFiles(Path directory, boolean recursive, Consumer<Path> task) {
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(directory)) {
+            for (Path f : stream) {
+                if (Files.isDirectory(f)) {
+                    if (recursive) {
+                        allFiles(f, recursive, task);
+                    } else {
+                        task.accept(f);
+                    }
                 } else {
                     task.accept(f);
                 }
-            } else {
-                task.accept(f);
             }
+        } catch (IOException | DirectoryIteratorException ignored) {
+            // Missing/unreadable directory: nothing to list
         }
     }
 
-    public static String getPath(File root, File file, UUID uuid) {
-        File dir;
-        if (uuid != null) {
-            dir = new File(root, uuid.toString());
-        } else {
-            dir = root;
+    static long lastModified(Path path) {
+        try {
+            return Files.getLastModifiedTime(path).toMillis();
+        } catch (IOException e) {
+            return 0L; // matches File#lastModified
         }
+    }
 
-        ClipboardFormat format = ClipboardFormats.findByFile(file);
-        URI relative = dir.toURI().relativize(file.toURI());
-        StringBuilder name = new StringBuilder();
-        if (relative.isAbsolute()) {
-            relative = root.toURI().relativize(file.toURI());
-            name.append("..").append(File.separator);
+    public static String getPath(Path root, Path file, UUID uuid) {
+        Path dir = uuid != null ? root.resolve(uuid.toString()) : root;
+
+        Path relative;
+        String prefix = "";
+        if (file.startsWith(dir)) {
+            relative = dir.relativize(file);
+        } else if (file.startsWith(root)) {
+            relative = root.relativize(file);
+            prefix = ".." + SEPARATOR;
+        } else {
+            relative = file;
         }
-        name.append(relative.getPath());
+        // Always '/' separated, with a trailing '/' for directories
+        StringBuilder name = new StringBuilder(prefix);
+        for (Path element : relative) {
+            if (!element.toString().isEmpty()) {
+                name.append(element).append('/');
+            }
+        }
+        if (!Files.isDirectory(file) && name.length() > prefix.length()) {
+            name.setLength(name.length() - 1);
+        }
         return name.toString();
     }
     //FAWE end

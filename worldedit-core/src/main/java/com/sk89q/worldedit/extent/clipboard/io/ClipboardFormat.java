@@ -35,6 +35,7 @@ import java.io.OutputStream;
 import java.net.URI;
 import java.net.URL;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Set;
 
 import static com.google.common.base.Preconditions.checkNotNull;
@@ -81,9 +82,22 @@ public interface ClipboardFormat {
      *
      * @param file the file
      * @return true if the given file is of this format
+     * @deprecated Use {@link #isFormat(Path)} instead
      */
+    @Deprecated(since = "3.0.0")
     default boolean isFormat(File file) {
-        try (InputStream stream = Files.newInputStream(file.toPath())) {
+        return isFormat(file.toPath());
+    }
+
+    /**
+     * Return whether the given path is of this format.
+     *
+     * @param path the path
+     * @return true if the given path is of this format
+     * @since 3.0.0
+     */
+    default boolean isFormat(Path path) {
+        try (InputStream stream = Files.newInputStream(path)) {
             return isFormat(stream);
         } catch (IOException e) {
             return false;

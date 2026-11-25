@@ -9,7 +9,7 @@ public class CleanTextureUtil extends TextureUtil {
     private final int max;
 
     public CleanTextureUtil(TextureUtil parent, int minPercent, int maxPercent) throws FileNotFoundException {
-        super(parent.getFolder());
+        super(parent.getFolderPath());
         this.min = minPercent;
         this.max = maxPercent;
         int minIndex = (parent.distances.length - 1) * minPercent / 100;

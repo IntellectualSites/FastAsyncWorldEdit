@@ -42,7 +42,6 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.plugin.Plugin;
 
-import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -116,11 +115,6 @@ public class FaweBukkit implements IFawe, Listener {
     @Override
     public Path getPath() {
         return plugin.getDataPath();
-    }
-
-    @Override
-    public File getDirectory() {
-        return getPath().toFile();
     }
 
     public ItemUtil getItemUtil() {

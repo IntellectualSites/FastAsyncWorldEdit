@@ -26,7 +26,6 @@ import com.fastasyncworldedit.core.internal.exception.FaweClipboardVersionMismat
 import com.fastasyncworldedit.core.internal.exception.FaweException;
 import com.fastasyncworldedit.core.math.MutableBlockVector3;
 import com.fastasyncworldedit.core.regions.FaweMaskManager;
-import com.fastasyncworldedit.core.util.MainUtil;
 import com.fastasyncworldedit.core.util.TaskManager;
 import com.fastasyncworldedit.core.util.WEManager;
 import com.fastasyncworldedit.core.util.task.AsyncNotifyKeyedQueue;
@@ -71,6 +70,9 @@ import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
@@ -544,10 +546,9 @@ public abstract class AbstractPlayerActor implements Actor, Player, Cloneable {
             return;
         }
 
-        File file = Fawe.platform().getPath()
+        Path file = Fawe.platform().getPath()
                 .resolve(Settings.settings().paths().clipboard())
-                .resolve(getUniqueId() + ".bd")
-                .toFile();
+                .resolve(getUniqueId() + ".bd");
         try {
             Future<?> fut = Fawe.instance().submitUUIDKeyQueuedTask(getUniqueId(), () -> {
                 try {
@@ -559,14 +560,14 @@ public abstract class AbstractPlayerActor implements Actor, Player, Cloneable {
                     LOGGER.error("Error loading clipboard from disk", e);
                     print(Caption.of("fawe.error.stacktrace"));
                     print(Caption.of("fawe.error.clipboard.load.failure"));
-                    print(Caption.of("fawe.error.clipboard.invalid.info", file.getName(), file.length()));
+                    print(Caption.of("fawe.error.clipboard.invalid.info", file.getFileName(), getFileSize(file)));
                     print(Caption.of("fawe.error.stacktrace"));
                 } catch (Exception e) {
                     print(Caption.of("fawe.error.clipboard.invalid"));
                     LOGGER.error("Error loading clipboard from disk", e);
                     print(Caption.of("fawe.error.stacktrace"));
                     print(Caption.of("fawe.error.no-failure"));
-                    print(Caption.of("fawe.error.clipboard.invalid.info", file.getName(), file.length()));
+                    print(Caption.of("fawe.error.clipboard.invalid.info", file.getFileName(), getFileSize(file)));
                     print(Caption.of("fawe.error.stacktrace"));
                 } finally {
                     clipboardLoading.release();
@@ -579,6 +580,14 @@ public abstract class AbstractPlayerActor implements Actor, Player, Cloneable {
         } catch (Exception e) {
             LOGGER.error("Error loading clipboard from disk", e);
             print(Caption.of("fawe.error.clipboard.load.failure"));
+        }
+    }
+
+    private static long getFileSize(Path path) {
+        try {
+            return Files.size(path);
+        } catch (IOException e) {
+            return 0L;
         }
     }
     //FAWE end

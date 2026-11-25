@@ -98,7 +98,7 @@ public class InspectBrush extends BrushTool {
                     UUID uuid = edit.getUUID();
                     String name = Fawe.platform().getName(uuid);
                     int index = edit.getIndex();
-                    long age = System.currentTimeMillis() - edit.getBDFile().lastModified();
+                    long age = System.currentTimeMillis() - edit.getLastModified();
                     String ageFormatted = MainUtil.secToTime(age / 1000);
                     BlockState blockFrom = BlockState.getFromOrdinal(from);
                     BlockState blockTo = BlockState.getFromOrdinal(to);

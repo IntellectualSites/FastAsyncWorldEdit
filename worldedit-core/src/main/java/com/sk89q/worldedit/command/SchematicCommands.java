@@ -73,16 +73,17 @@ import java.io.BufferedOutputStream;
 import java.io.Closeable;
 import java.io.EOFException;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
 import java.net.URL;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -122,19 +123,22 @@ public class SchematicCommands {
 
     //FAWE start
     //TODO filtering for directories, global, and private scheamtics needs to be reimplemented here
-    private static List<File> getFiles(File root, String filter, ClipboardFormat format) {
-        File[] files = root.listFiles();
-        if (files == null) {
+    private static List<Path> getFiles(Path root, String filter, ClipboardFormat format) {
+        List<Path> files = new ArrayList<>();
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(root)) {
+            for (Path entry : stream) {
+                //Only get the files that match the format parameter
+                if (format == null || format.isFormat(entry)) {
+                    files.add(entry);
+                }
+            }
+        } catch (IOException | DirectoryIteratorException e) {
             return null;
         }
-        //Only get the files that match the format parameter
-        if (format != null) {
-            files = Arrays.stream(files).filter(format::isFormat).toArray(File[]::new);
-        }
-        List<File> fileList = new ArrayList<>();
-        for (File f : files) {
-            if (f.isDirectory()) {
-                List<File> subFiles = getFiles(f, filter, format);
+        List<Path> fileList = new ArrayList<>();
+        for (Path f : files) {
+            if (Files.isDirectory(f)) {
+                List<Path> subFiles = getFiles(f, filter, format);
                 if (subFiles == null) {
                     continue; // empty subdir
                 }
@@ -235,9 +239,9 @@ public class SchematicCommands {
             uri = URI.create(fileName);
         } else {
             final LocalConfiguration config = this.worldEdit.getConfiguration();
-            File working = this.worldEdit.getWorkingDirectoryPath(config.saveDir).toFile();
-            File root = Settings.settings().paths().perPlayerSchematics() ? new File(working, actor.getUniqueId().toString()) : working;
-            uri = new File(root, fileName).toURI();
+            Path working = this.worldEdit.getWorkingDirectoryPath(config.saveDir);
+            Path root = Settings.settings().paths().perPlayerSchematics() ? working.resolve(actor.getUniqueId().toString()) : working;
+            uri = root.resolve(fileName).toUri();
         }
 
         ClipboardHolder clipboard = session.getClipboard();
@@ -268,9 +272,15 @@ public class SchematicCommands {
     public void move(Actor actor, LocalSession session, @Arg(desc = "Directory.") String directory) throws WorldEditException,
             IOException {
         LocalConfiguration config = worldEdit.getConfiguration();
-        File working = worldEdit.getWorkingDirectoryPath(config.saveDir).toFile();
-        File dir = Settings.settings().paths().perPlayerSchematics() ? new File(working, actor.getUniqueId().toString()) : working;
-        File destDir = new File(dir, directory);
+        Path working = worldEdit.getWorkingDirectoryPath(config.saveDir);
+        Path dir = Settings.settings().paths().perPlayerSchematics() ? working.resolve(actor.getUniqueId().toString()) : working;
+        Path destDir;
+        try {
+            destDir = dir.resolve(directory);
+        } catch (InvalidPathException e) {
+            actor.print(Caption.of("worldedit.schematic.directory-does-not-exist", TextComponent.of(directory)));
+            return;
+        }
         if (!MainUtil.isInSubDirectory(working, destDir)) {
             actor.print(Caption.of("worldedit.schematic.directory-does-not-exist", TextComponent.of(String.valueOf(destDir))));
             return;
@@ -281,18 +291,20 @@ public class SchematicCommands {
             return;
         }
         ClipboardHolder clipboard = session.getClipboard();
-        List<File> sources = getFiles(clipboard);
+        List<Path> sources = getFiles(clipboard);
         if (sources.isEmpty()) {
             actor.print(Caption.of("fawe.worldedit.schematic.schematic.none"));
             return;
         }
-        if (!destDir.exists() && !destDir.mkdirs()) {
+        try {
+            Files.createDirectories(destDir);
+        } catch (IOException e) {
             actor.print(Caption.of("worldedit.schematic.file-perm-fail", TextComponent.of(String.valueOf(destDir))));
             return;
         }
-        for (File source : sources) {
-            File destFile = new File(destDir, source.getName());
-            if (destFile.exists()) {
+        for (Path source : sources) {
+            Path destFile = destDir.resolve(source.getFileName());
+            if (Files.exists(destFile)) {
                 actor.print(Caption.of("fawe.worldedit.schematic.schematic.move.exists", destFile));
                 continue;
             }
@@ -306,10 +318,11 @@ public class SchematicCommands {
                 continue;
             }
             try {
-                File cached = new File(source.getParentFile(), "." + source.getName() + ".cached");
-                Files.move(source.toPath(), destFile.toPath());
-                if (cached.exists()) {
-                    Files.move(cached.toPath(), destFile.toPath());
+                Path cached = source.resolveSibling("." + source.getFileName() + ".cached");
+                Files.move(source, destFile);
+                if (Files.exists(cached)) {
+                    // Move the cached copy alongside the schematic (was previously moved onto the schematic itself)
+                    Files.move(cached, destDir.resolve(cached.getFileName()));
                 }
                 actor.print(Caption.of("fawe.worldedit.schematic.schematic.move.success", source, destFile));
             } catch (IOException e) {
@@ -318,15 +331,15 @@ public class SchematicCommands {
         }
     }
 
-    private List<File> getFiles(ClipboardHolder clipboard) {
+    private List<Path> getFiles(ClipboardHolder clipboard) {
         Collection<URI> uris = Collections.emptyList();
         if (clipboard instanceof URIClipboardHolder) {
             uris = ((URIClipboardHolder) clipboard).getURIs();
         }
-        List<File> files = new ArrayList<>();
+        List<Path> files = new ArrayList<>();
         for (URI uri : uris) {
-            File file = new File(uri);
-            if (file.exists()) {
+            Path file = Path.of(uri);
+            if (Files.exists(file)) {
                 files.add(file);
             }
         }
@@ -375,7 +388,7 @@ public class SchematicCommands {
                     return;
                 }
                 UUID uuid = UUID.fromString(filename.substring(4));
-                URL webUrl = new URL(Settings.settings().web().url());
+                URI webUri = URI.create(Settings.settings().web().url());
                 if ((format = ClipboardFormats.findByAlias(formatName)) == null) {
                     actor.print(Caption.of("worldedit.schematic.unknown-format", TextComponent.of(formatName)));
                     return;
@@ -384,27 +397,26 @@ public class SchematicCommands {
                 // So it basically only supports .schem files (sponge v2 + v3) - or the correct extensions is specified manually
                 // Sadly it's not really an API endpoint but spits out the HTML source of the uploader - so no real handling
                 // can happen
-                URL url = new URL(webUrl, "uploads/" + uuid + "." + format.getPrimaryFileExtension());
+                URL url = webUri.resolve("uploads/" + uuid + "." + format.getPrimaryFileExtension()).toURL();
                 final Path temp = Files.createTempFile("faweremoteschem", null);
-                final File tempFile = temp.toFile();
                 // delete temporary file when we're done
                 closer.register((Closeable) () -> Files.deleteIfExists(temp));
                 // write schematic into temporary file
                 try (final InputStream urlIn = new BufferedInputStream(url.openStream());
-                    final OutputStream tempOut = new BufferedOutputStream(new FileOutputStream(tempFile))) {
+                    final OutputStream tempOut = new BufferedOutputStream(Files.newOutputStream(temp))) {
                     urlIn.transferTo(tempOut);
                 }
                 // No format is specified -> try or fail
-                if (noExplicitFormat && (format = ClipboardFormats.findByFile(tempFile)) == null) {
+                if (noExplicitFormat && (format = ClipboardFormats.findByPath(temp)) == null) {
                     actor.print(Caption.of("fawe.worldedit.schematic.schematic.load-failure", TextComponent.of(filename)));
                     return;
                 }
-                in = new FileInputStream(tempFile);
+                in = Files.newInputStream(temp);
                 uri = temp.toUri();
             } else {
-                File saveDir = worldEdit.getWorkingDirectoryPath(config.saveDir).toFile();
-                File dir = Settings.settings().paths().perPlayerSchematics() ? new File(saveDir, actor.getUniqueId().toString()) : saveDir;
-                File file;
+                Path saveDir = worldEdit.getWorkingDirectoryPath(config.saveDir);
+                Path dir = Settings.settings().paths().perPlayerSchematics() ? saveDir.resolve(actor.getUniqueId().toString()) : saveDir;
+                Path file;
                 if (filename.startsWith("#")) {
                     format = noExplicitFormat ? null : ClipboardFormats.findByAlias(formatName);
                     String[] extensions;
@@ -413,8 +425,9 @@ public class SchematicCommands {
                     } else {
                         extensions = ClipboardFormats.getFileExtensionArray();
                     }
-                    file = actor.openFileOpenDialog(extensions);
-                    if (file == null || !file.exists()) {
+                    File selected = actor.openFileOpenDialog(extensions);
+                    file = selected == null ? null : selected.toPath();
+                    if (file == null || !Files.exists(file)) {
                         actor.print(Caption.of("worldedit.schematic.load.does-not-exist", TextComponent.of(filename)));
                         return;
                     }
@@ -436,31 +449,32 @@ public class SchematicCommands {
                     }
                     file = MainUtil.resolve(dir, filename, format, false);
                 }
-                if (file == null || !file.exists()) {
+                if (file == null || !Files.exists(file)) {
                     if (!filename.contains("../")) {
-                        dir = this.worldEdit.getWorkingDirectoryPath(config.saveDir).toFile();
+                        dir = this.worldEdit.getWorkingDirectoryPath(config.saveDir);
                         file = MainUtil.resolve(dir, filename, format, false);
                     }
                 }
-                if (file == null || !file.exists() || !MainUtil.isInSubDirectory(saveDir, file)) {
-                    actor.printError(TextComponent.of("Schematic " + filename + " does not exist! (" + (file != null && file.exists()) +
+                if (file == null || !Files.exists(file) || !MainUtil.isInSubDirectory(saveDir, file)) {
+                    actor.printError(TextComponent.of("Schematic " + filename + " does not exist! (" + (file != null && Files.exists(file)) +
                             "|" + file + "|" + (file != null && !MainUtil
                             .isInSubDirectory(saveDir, file)) + ")"));
                     return;
                 }
                 if (format == null) {
-                    format = ClipboardFormats.findByFile(file);
+                    format = ClipboardFormats.findByPath(file);
                     if (format == null) {
                         if (noExplicitFormat) {
-                            actor.print(Caption.of("fawe.worldedit.schematic.schematic.load-failure", TextComponent.of(file.getName())));
+                            actor.print(Caption.of("fawe.worldedit.schematic.schematic.load-failure", TextComponent.of(file.getFileName().toString())));
                         } else {
                             actor.print(Caption.of("worldedit.schematic.unknown-format", TextComponent.of(formatName)));
                         }
                         return;
                     }
                 }
-                in = new FileInputStream(file);
-                uri = file.toURI();
+                in = Files.newInputStream(file);
+                // File#toURI to match the URIs held by URIClipboardHolder
+                uri = file.toFile().toURI();
             }
             closer.register(in);
             format.hold(actor, uri, in);
@@ -517,11 +531,11 @@ public class SchematicCommands {
 
         LocalConfiguration config = worldEdit.getConfiguration();
 
-        File dir = worldEdit.getWorkingDirectoryPath(config.saveDir).toFile();
+        Path dir = worldEdit.getWorkingDirectoryPath(config.saveDir);
 
         //FAWE start
         if (!global && Settings.settings().paths().perPlayerSchematics()) {
-            dir = new File(dir, actor.getUniqueId().toString());
+            dir = dir.resolve(actor.getUniqueId().toString());
         }
 
         boolean other = false;
@@ -532,22 +546,23 @@ public class SchematicCommands {
                 return;
             }
             if (filename.startsWith("../")) {
-                dir = worldEdit.getWorkingDirectoryPath(config.saveDir).toFile();
+                dir = worldEdit.getWorkingDirectoryPath(config.saveDir);
                 filename = filename.substring(3);
             }
         }
 
-        File f = worldEdit.getSafeSaveFile(actor, dir, filename, format.getPrimaryFileExtension());
-        int i = f.getName().lastIndexOf('.');
-        if (i == -1 && f.getName().isEmpty() || i == 0) {
-            File directory = f.getParentFile();
-            int fileNumber = directory.exists() ? MainUtil.getMaxFileId(directory) : 0;
-            String extension = i == 0 ? f.getName().substring(i + 1) : format.getPrimaryFileExtension();
+        Path f = worldEdit.getSafeSaveFile(actor, dir.toFile(), filename, format.getPrimaryFileExtension()).toPath();
+        String savedName = f.getFileName().toString();
+        int i = savedName.lastIndexOf('.');
+        if (i == -1 && savedName.isEmpty() || i == 0) {
+            Path directory = f.getParent();
+            int fileNumber = Files.exists(directory) ? MainUtil.getMaxFileId(directory) : 0;
+            String extension = i == 0 ? savedName.substring(i + 1) : format.getPrimaryFileExtension();
             String name = String.format("%s.%s", fileNumber, extension);
-            f = new File(directory, name);
+            f = directory.resolve(name);
             filename += name;
         }
-        boolean overwrite = f.exists();
+        boolean overwrite = Files.exists(f);
         if (overwrite) {
             if (!actor.hasPermission("worldedit.schematic.delete")) {
                 throw new StopExecutionException(Caption.of("worldedit.schematic.already-exists"));
@@ -566,9 +581,11 @@ public class SchematicCommands {
         //FAWE end
 
         // Create parent directories
-        File parent = f.getParentFile();
-        if (parent != null && !parent.exists()) {
-            if (!parent.mkdirs()) {
+        Path parent = f.getParent();
+        if (parent != null && !Files.exists(parent)) {
+            try {
+                Files.createDirectories(parent);
+            } catch (IOException e) {
                 throw new StopExecutionException(Caption.of(
                         "worldedit.schematic.save.failed-directory"));
             }
@@ -648,23 +665,27 @@ public class SchematicCommands {
     ) throws WorldEditException, IOException {
         LocalConfiguration config = worldEdit.getConfiguration();
         //FAWE start
-        File working = worldEdit.getWorkingDirectoryPath(config.saveDir).toFile();
-        File dir = Settings.settings().paths().perPlayerSchematics() ? new File(working, actor.getUniqueId().toString()) : working;
-        List<File> files = new ArrayList<>();
+        Path working = worldEdit.getWorkingDirectoryPath(config.saveDir);
+        Path dir = Settings.settings().paths().perPlayerSchematics() ? working.resolve(actor.getUniqueId().toString()) : working;
+        List<Path> files = new ArrayList<>();
 
         if (filename.equalsIgnoreCase("*")) {
             files.addAll(getFiles(session.getClipboard()));
         } else {
-            File f = MainUtil.resolveRelative(new File(dir, filename));
-            files.add(f);
+            try {
+                files.add(MainUtil.resolveRelative(dir.resolve(filename)));
+            } catch (InvalidPathException e) {
+                actor.print(Caption.of("worldedit.schematic.delete.does-not-exist", TextComponent.of(filename)));
+                return;
+            }
         }
 
         if (files.isEmpty()) {
             actor.print(Caption.of("worldedit.schematic.delete.does-not-exist", TextComponent.of(filename)));
             return;
         }
-        for (File f : files) {
-            if (!MainUtil.isInSubDirectory(working, f) || !f.exists()) {
+        for (Path f : files) {
+            if (!MainUtil.isInSubDirectory(working, f) || !Files.exists(f)) {
                 actor.print(Caption.of("worldedit.schematic.delete.does-not-exist", TextComponent.of(filename)));
                 continue;
             }
@@ -683,12 +704,18 @@ public class SchematicCommands {
     }
 
     //FAWE start
-    private boolean deleteFile(File file) {
-        if (file.delete()) {
-            new File(file.getParentFile(), "." + file.getName() + ".cached").delete();
-            return true;
+    private boolean deleteFile(Path file) {
+        try {
+            Files.delete(file);
+        } catch (IOException e) {
+            return false;
         }
-        return false;
+        try {
+            Files.deleteIfExists(file.resolveSibling("." + file.getFileName() + ".cached"));
+        } catch (IOException ignored) {
+            // Best effort, matches File#delete
+        }
+        return true;
     }
     //FAWE end
 
@@ -749,7 +776,7 @@ public class SchematicCommands {
         //FAWE start
         String pageCommand = "/" + arguments.get();
         LocalConfiguration config = worldEdit.getConfiguration();
-        File dir = worldEdit.getWorkingDirectoryPath(config.saveDir).toFile();
+        Path dir = worldEdit.getWorkingDirectoryPath(config.saveDir);
 
         String schemCmd = "//schematic";
         String loadSingle = schemCmd + " load";
@@ -768,7 +795,7 @@ public class SchematicCommands {
         //If player forgot -p argument
         boolean playerFolder = Settings.settings().paths().perPlayerSchematics();
         UUID uuid = playerFolder ? actor.getUniqueId() : null;
-        List<File> files = UtilityCommands.getFiles(dir, actor, args, formatName, playerFolder, oldFirst, newFirst);
+        List<Path> files = UtilityCommands.getFiles(dir, actor, args, formatName, playerFolder, oldFirst, newFirst);
         List<Map.Entry<URI, String>> entries = UtilityCommands.filesToEntry(dir, files, uuid);
 
         Function<URI, Boolean> isLoaded = multi == null ? f -> false : multi::contains;
@@ -827,8 +854,8 @@ public class SchematicCommands {
                     if (type == UtilityCommands.URIType.FILE) {
                         long filesize = 0;
                         try {
-                            filesize = Files.size(Paths.get(dir.getAbsolutePath() + File.separator
-                                    + (playerFolder ? (uuid.toString() + File.separator) : "") + path));
+                            Path base = dir.toAbsolutePath();
+                            filesize = Files.size((playerFolder ? base.resolve(uuid.toString()) : base).resolve(path));
                         } catch (IOException e) {
                             e.printStackTrace();
                         }
@@ -840,13 +867,14 @@ public class SchematicCommands {
         );
 
         long totalBytes = 0;
-        File parentDir = new File(dir.getAbsolutePath() + (playerFolder ? File.separator + uuid.toString() : ""));
+        Path parentDir = playerFolder ? dir.toAbsolutePath().resolve(uuid.toString()) : dir.toAbsolutePath();
         try {
-            List<File> toAddUp = getFiles(parentDir, null, null);
-            if (toAddUp != null && toAddUp.size() != 0) {
-                for (File schem : toAddUp) {
-                    if (schem.getName().endsWith(".schem") || schem.getName().endsWith(".schematic")) {
-                        totalBytes += Files.size(Paths.get(schem.getAbsolutePath()));
+            List<Path> toAddUp = getFiles(parentDir, null, null);
+            if (toAddUp != null && !toAddUp.isEmpty()) {
+                for (Path schem : toAddUp) {
+                    String schemName = schem.getFileName().toString();
+                    if (schemName.endsWith(".schem") || schemName.endsWith(".schematic")) {
+                        totalBytes += Files.size(schem);
                     }
                 }
             }
@@ -879,10 +907,10 @@ public class SchematicCommands {
     private static class SchematicLoadTask implements Callable<ClipboardHolder> {
 
         private final Actor actor;
-        private final File file;
+        private final Path file;
         private final ClipboardFormat format;
 
-        SchematicLoadTask(Actor actor, File file, ClipboardFormat format) {
+        SchematicLoadTask(Actor actor, Path file, ClipboardFormat format) {
             this.actor = actor;
             this.file = file;
             this.format = format;
@@ -891,12 +919,12 @@ public class SchematicCommands {
         @Override
         public ClipboardHolder call() throws Exception {
             try (Closer closer = Closer.create()) {
-                FileInputStream fis = closer.register(new FileInputStream(file));
+                InputStream fis = closer.register(Files.newInputStream(file));
                 BufferedInputStream bis = closer.register(new BufferedInputStream(fis));
                 ClipboardReader reader = closer.register(format.getReader(bis));
 
                 Clipboard clipboard = reader.read();
-                LOGGER.info(actor.getName() + " loaded " + file.getCanonicalPath());
+                LOGGER.info(actor.getName() + " loaded " + file.toRealPath());
                 return new ClipboardHolder(clipboard);
             }
         }
@@ -934,14 +962,14 @@ public class SchematicCommands {
 
     private static class SchematicSaveTask extends SchematicOutputTask<Void> {
         private final Actor actor;
-        private File file; //FAWE: un-finalize
+        private Path file; //FAWE: un-finalize
         private final boolean overwrite;
-        private final File rootDir; //FAWE: add root-dir
+        private final Path rootDir; //FAWE: add root-dir
 
         SchematicSaveTask(
                 Actor actor,
-                File file,
-                File rootDir,
+                Path file,
+                Path rootDir,
                 ClipboardFormat format,
                 ClipboardHolder holder,
                 boolean overwrite
@@ -964,29 +992,31 @@ public class SchematicCommands {
                     && actor.getLimit().SCHEM_FILE_SIZE_LIMIT > -1;
 
             double directorysizeKb = 0;
-            String curFilepath = file.getAbsolutePath();
-            final String SCHEMATIC_NAME = file.getName();
+            final Path originalFile = file;
+            final String SCHEMATIC_NAME = file.getFileName().toString();
 
             double oldKbOverwritten = 0;
 
             int numFiles = -1;
             if (checkFilesize) {
-                List<File> toAddUp = getFiles(rootDir, null, null);
+                List<Path> toAddUp = getFiles(rootDir, null, null);
                 if (toAddUp != null && toAddUp.size() != 0) {
-                    for (File child : toAddUp) {
-                        if (child.getName().endsWith(".schem") || child.getName().endsWith(".schematic")) {
-                            directorysizeKb += Files.size(Paths.get(child.getAbsolutePath())) / 1000.0;
+                    for (Path child : toAddUp) {
+                        String childName = child.getFileName().toString();
+                        if (childName.endsWith(".schem") || childName.endsWith(".schematic")) {
+                            directorysizeKb += Files.size(child) / 1000.0;
                             numFiles++;
                         }
                     }
                 }
                 if (overwrite) {
-                    oldKbOverwritten = Files.size(Paths.get(file.getAbsolutePath())) / 1000.0;
+                    oldKbOverwritten = Files.size(file) / 1000.0;
                     int iter = 1;
-                    while (new File(curFilepath + "." + iter + "." + format.getPrimaryFileExtension()).exists()) {
+                    while (Files.exists(originalFile.resolveSibling(
+                            SCHEMATIC_NAME + "." + iter + "." + format.getPrimaryFileExtension()))) {
                         iter++;
                     }
-                    file = new File(curFilepath + "." + iter + "." + format.getPrimaryFileExtension());
+                    file = originalFile.resolveSibling(SCHEMATIC_NAME + "." + iter + "." + format.getPrimaryFileExtension());
                 }
             }
 
@@ -995,10 +1025,11 @@ public class SchematicCommands {
 
                 if (numFiles == -1) {
                     numFiles = 0;
-                    List<File> toAddUp = getFiles(rootDir, null, null);
+                    List<Path> toAddUp = getFiles(rootDir, null, null);
                     if (toAddUp != null && toAddUp.size() != 0) {
-                        for (File child : toAddUp) {
-                            if (child.getName().endsWith(".schem") || child.getName().endsWith(".schematic")) {
+                        for (Path child : toAddUp) {
+                            String childName = child.getFileName().toString();
+                            if (childName.endsWith(".schem") || childName.endsWith(".schematic")) {
                                 numFiles++;
                             }
                         }
@@ -1007,7 +1038,7 @@ public class SchematicCommands {
                 int limit = actor.getLimit().SCHEM_FILE_NUM_LIMIT;
 
                 if (numFiles >= limit) {
-                    LOGGER.info(actor.getName() + " failed to save " + file.getCanonicalPath() + " - too many schematics!");
+                    LOGGER.info(actor.getName() + " failed to save " + file.toAbsolutePath().normalize() + " - too many schematics!");
                     throw new FaweException(Caption.of("fawe.error.schematic.over.limit", numFiles, limit));
                 }
             }
@@ -1021,7 +1052,7 @@ public class SchematicCommands {
             }
 
             try (Closer closer = Closer.create()) {
-                FileOutputStream fos = closer.register(new FileOutputStream(file));
+                OutputStream fos = closer.register(Files.newOutputStream(file));
                 BufferedOutputStream bos = closer.register(new BufferedOutputStream(fos));
                 ClipboardWriter writer = closer.register(format.getWriter(bos));
                 //FAWE start
@@ -1029,10 +1060,10 @@ public class SchematicCommands {
                 if (holder instanceof URIClipboardHolder) {
                     uri = ((URIClipboardHolder) holder).getURI(clipboard);
                 }
-                if (new ActorSaveClipboardEvent(actor, clipboard, uri, file.toURI()).call()) {
+                if (new ActorSaveClipboardEvent(actor, clipboard, uri, file.toFile().toURI()).call()) {
                     writer.write(target);
                     closer.close(); // release the new .schem file so that its size can be measured
-                    double filesizeKb = Files.size(Paths.get(file.getAbsolutePath())) / 1000.0;
+                    double filesizeKb = Files.size(file) / 1000.0;
 
                     actor.print(Caption.of("fawe.worldedit.schematic.schematic.size", SCHEMATIC_NAME, String.format("%.1f", filesizeKb)));
 
@@ -1046,7 +1077,7 @@ public class SchematicCommands {
                         }
 
                         if ((curKb) > allocatedKb) {
-                            file.delete();
+                            Files.deleteIfExists(file);
                             LOGGER.info(actor.getName() + " failed to save " + SCHEMATIC_NAME + " - not enough space!");
                             throw new FaweException(Caption.of(
                                     "fawe.error.schematic.over.disk.limit",
@@ -1055,8 +1086,7 @@ public class SchematicCommands {
                             ));
                         }
                         if (overwrite) {
-                            new File(curFilepath).delete();
-                            file.renameTo(new File(curFilepath));
+                            Files.move(file, originalFile, StandardCopyOption.REPLACE_EXISTING);
                         } else {
                             numFiles++;
                         }
@@ -1067,7 +1097,7 @@ public class SchematicCommands {
                     if (Settings.settings().paths().perPlayerSchematics() && actor.getLimit().SCHEM_FILE_NUM_LIMIT > -1) {
                         actor.print(Caption.of("fawe.worldedit.schematic.schematic.slots.free", (actor.getLimit().SCHEM_FILE_NUM_LIMIT - numFiles)));
                     }
-                    LOGGER.info(actor.getName() + " saved " + file.getCanonicalPath());
+                    LOGGER.info(actor.getName() + " saved " + file.toAbsolutePath().normalize());
                 } else {
                     actor.print(Caption.of("fawe.cancel.reason.manual"));
                 }
@@ -1110,7 +1140,7 @@ public class SchematicCommands {
         private final String prefix;
         private final int sortType;
         private final int page;
-        private final File rootDir;
+        private final Path rootDir;
         private final String pageCommand;
         private final String filter;
         private final String formatName;
@@ -1122,7 +1152,7 @@ public class SchematicCommands {
             this.prefix = prefix;
             this.sortType = sortType;
             this.page = page;
-            this.rootDir = WorldEdit.getInstance().getWorkingDirectoryFile(prefix);
+            this.rootDir = WorldEdit.getInstance().getWorkingDirectoryPath(prefix);
             this.pageCommand = pageCommand;
             this.filter = filter;
             this.formatName = formatName;
@@ -1131,28 +1161,28 @@ public class SchematicCommands {
         @Override
         public Component call() throws Exception {
             ClipboardFormat format = ClipboardFormats.findByAlias(formatName);
-            List<File> fileList = getFiles(rootDir, filter, format);
+            List<Path> fileList = getFiles(rootDir, filter, format);
 
             if (fileList == null || fileList.isEmpty()) {
                 return ErrorFormat.wrap("No schematics found.");
             }
 
             //FAWE start
-            File[] files = new File[fileList.size()];
+            Path[] files = new Path[fileList.size()];
             fileList.toArray(files);
             // cleanup file list
             Arrays.sort(files, (f1, f2) -> {
                 // http://stackoverflow.com/questions/203030/best-way-to-list-files-in-java-sorted-by-date-modified
                 int res;
                 if (sortType == 0) { // use name by default
-                    int p = f1.getParent().compareTo(f2.getParent());
+                    int p = f1.getParent().toString().compareTo(f2.getParent().toString());
                     if (p == 0) { // same parent, compare names
-                        res = f1.getName().compareTo(f2.getName());
+                        res = f1.getFileName().toString().compareTo(f2.getFileName().toString());
                     } else { // different parent, sort by that
                         res = p;
                     }
                 } else {
-                    res = Long.compare(f1.lastModified(), f2.lastModified()); // use date if there is a flag
+                    res = Long.compare(UtilityCommands.lastModified(f1), UtilityCommands.lastModified(f2)); // use date if there is a flag
                     if (sortType == 1) {
                         res = -res; // flip date for newest first instead of oldest first
                     }
@@ -1171,9 +1201,9 @@ public class SchematicCommands {
 
         //FAWE start - Expand to per player schematics
         private final String prefix;
-        private final File[] files;
+        private final Path[] files;
 
-        SchematicPaginationBox(String rootDir, File[] files, String pageCommand) {
+        SchematicPaginationBox(String rootDir, Path[] files, String pageCommand) {
             super("worldedit.schematic.available", pageCommand);
             this.prefix = rootDir == null ? "" : rootDir;
             this.files = files;
@@ -1184,13 +1214,14 @@ public class SchematicCommands {
         public Component getComponent(int number) {
             checkArgument(number < files.length && number >= 0);
             //FAWE start - Per player schematic support & translatable things
-            File file = files[number];
+            Path file = files[number];
+            String fileName = file.getFileName().toString();
             Multimap<String, ClipboardFormat> exts = ClipboardFormats.getFileExtensionMap();
-            String format = exts.get(com.google.common.io.Files.getFileExtension(file.getName()))
+            String format = exts.get(com.google.common.io.Files.getFileExtension(fileName))
                     .stream().findFirst().map(ClipboardFormat::getName).orElse("Unknown");
-            boolean inRoot = file.getParentFile().getName().equals(prefix);
+            boolean inRoot = file.getParent().getFileName().toString().equals(prefix);
 
-            String path = inRoot ? file.getName() : file.getPath().split(Pattern.quote(prefix + File.separator))[1];
+            String path = inRoot ? fileName : file.toString().split(Pattern.quote(prefix + file.getFileSystem().getSeparator()))[1];
 
             return TextComponent.builder()
                     .content("")

@@ -6,16 +6,17 @@ import com.google.gson.JsonObject;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Base64;
 import java.util.stream.Collectors;
 
@@ -23,9 +24,9 @@ public class ImgurUtility {
 
     public static final String CLIENT_ID = "50e34b65351eb07";
 
-    public static URL uploadImage(File file) throws IOException {
+    public static URL uploadImage(Path file) throws IOException {
         // was used until a merge deleted all the CFI/schematics functionality TODO NOT IMPLEMENTED
-        return uploadImage(new FileInputStream(file));
+        return uploadImage(Files.newInputStream(file));
     }
 
     public static URL uploadImage(InputStream inputStream) throws IOException {
@@ -47,12 +48,12 @@ public class ImgurUtility {
         JsonObject obj = gson.fromJson(json, JsonObject.class);
         JsonObject data = obj.get("data").getAsJsonObject();
         String link = data.get("link").getAsString();
-        return new URL(link);
+        return URI.create(link).toURL();
     }
 
     public static String getImgurContent(String clientID, byte[] image) throws IOException {
         String imageString = Base64.getEncoder().encodeToString(image);
-        URL url = new URL("https://api.imgur.com/3/image");
+        URL url = URI.create("https://api.imgur.com/3/image").toURL();
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         String data = URLEncoder.encode("image", StandardCharsets.UTF_8) + "=" + URLEncoder.encode(
                 imageString,

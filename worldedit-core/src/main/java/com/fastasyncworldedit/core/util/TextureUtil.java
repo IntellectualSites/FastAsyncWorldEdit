@@ -26,8 +26,6 @@ import org.apache.logging.log4j.Logger;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
-import java.io.BufferedInputStream;
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -35,10 +33,15 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.lang.reflect.Type;
-import java.net.URL;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -66,7 +69,7 @@ public class TextureUtil implements TextureHolder {
         }
     }
 
-    private final File folder;
+    private final Path folder;
     private final BiomeColor[] biomes = new BiomeColor[]{
             //    ID    Name             Temperature, rainfall, grass, foliage colors
             //    - note: the colors here are just placeholders, they are computed in the program
@@ -351,34 +354,46 @@ public class TextureUtil implements TextureHolder {
      * Do not use. Use {@link Fawe#getTextureUtil()}
      */
     public TextureUtil() throws FileNotFoundException {
-        this(Fawe.platform().getPath().resolve(Settings.settings().paths().textures()).toFile());
+        this(Fawe.platform().getPath().resolve(Settings.settings().paths().textures()));
     }
 
     /**
      * Do not use. Use {@link Fawe#getTextureUtil()}
+     *
+     * @deprecated use {@link #TextureUtil(Path)} instead
      */
+    @Deprecated(forRemoval = true, since = "3.0.0")
     public TextureUtil(File folder) throws FileNotFoundException {
+        this(folder.toPath());
+    }
+
+    /**
+     * Do not use. Use {@link Fawe#getTextureUtil()}
+     *
+     * @since 3.0.0
+     */
+    public TextureUtil(Path folder) throws FileNotFoundException {
         this.folder = folder;
-        if (!folder.exists()) {
+        if (!Files.exists(folder)) {
             try {
                 LOGGER.info("Downloading asset jar from Mojang, please wait...");
-                new File(Fawe.platform().getDirectory() + "/" + Settings.settings().paths().textures() + "/").mkdirs();
 
-                try {
-                    VersionMetadata metadata = getLatestVersion();
+                try (HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()) {
+                    Files.createDirectories(folder);
+                    VersionMetadata metadata = getLatestVersion(client);
                     LOGGER.info("Latest release version is {}", metadata.version());
-                    HashedResource resource = getLatestClientJarUrl(metadata);
+                    HashedResource resource = getLatestClientJarUrl(client, metadata);
 
-                    Path out = Path.of(
-                            Fawe.platform().getDirectory().getPath(),
-                            Settings.settings().paths().textures(),
-                            metadata.version() + ".jar"
-                    );
-                    // Copy resource to local fs
-                    try (final InputStream stream = new URL(resource.resource()).openStream();
-                         final OutputStream writer = Files.newOutputStream(out)) {
-                        stream.transferTo(writer);
-                    }
+                    Path out = folder.resolve(metadata.version() + ".jar");
+                    // Download resource to local fs, writing the file only for a successful response
+                    send(client, resource.resource(), info -> info.statusCode() / 100 == 2
+                            ? HttpResponse.BodySubscribers.ofFile(
+                                    out,
+                                    StandardOpenOption.CREATE,
+                                    StandardOpenOption.WRITE,
+                                    StandardOpenOption.TRUNCATE_EXISTING
+                            )
+                            : HttpResponse.BodySubscribers.replacing(null));
                     // Validate sha-1 hash
                     try {
                         final String sha1 = calculateSha1(out);
@@ -593,23 +608,21 @@ public class TextureUtil implements TextureHolder {
      * Retrieves the minecraft versions manifest (containing all released versions) and returns the first {@code release}
      * version (latest)
      *
+     * @param client The http client to send the request with
      * @return {@link VersionMetadata} containing the id (= version) and url to the client manifest itself
      * @throws IOException If any http / i/o operation fails.
      * @since 2.4.6
      */
-    private static VersionMetadata getLatestVersion() throws IOException {
-        try (BufferedInputStream in = new BufferedInputStream(new URL(VERSION_MANIFEST).openStream());
-             BufferedReader reader = new BufferedReader(new InputStreamReader(in))) {
-            final JsonElement element = JsonParser.parseReader(reader);
-            for (final JsonElement versions : element.getAsJsonObject().getAsJsonArray("versions")) {
-                JsonObject version = versions.getAsJsonObject();
-                if (!version.get("type").getAsString().equals("release")) {
-                    continue;
-                }
-                final String clientJsonUrl = version.get("url").getAsString();
-                final String id = version.get("id").getAsString();
-                return new VersionMetadata(id, clientJsonUrl);
+    private static VersionMetadata getLatestVersion(HttpClient client) throws IOException {
+        final JsonElement element = fetchJson(client, VERSION_MANIFEST);
+        for (final JsonElement versions : element.getAsJsonObject().getAsJsonArray("versions")) {
+            JsonObject version = versions.getAsJsonObject();
+            if (!version.get("type").getAsString().equals("release")) {
+                continue;
             }
+            final String clientJsonUrl = version.get("url").getAsString();
+            final String id = version.get("id").getAsString();
+            return new VersionMetadata(id, clientJsonUrl);
         }
         throw new IOException("Failed to get latest version metadata");
     }
@@ -617,17 +630,53 @@ public class TextureUtil implements TextureHolder {
     /**
      * Retrieves the url to the client.jar based on the previously retrieved {@link VersionMetadata}
      *
+     * @param client   The http client to send the request with
      * @param metadata The version metadata containing the url to the client.jar
      * @return The full url to the client.jar including the expected file hash for validation purposes
      * @throws IOException If any http / i/o operation fails.
      * @since 2.4.6
      */
-    private static HashedResource getLatestClientJarUrl(VersionMetadata metadata) throws IOException {
-        try (BufferedInputStream in = new BufferedInputStream(new URL(metadata.url()).openStream());
-             BufferedReader reader = new BufferedReader(new InputStreamReader(in))) {
-            final JsonObject object = JsonParser.parseReader(reader).getAsJsonObject();
-            final JsonObject client = object.getAsJsonObject("downloads").getAsJsonObject("client");
-            return new HashedResource(client.get("url").getAsString(), client.get("sha1").getAsString());
+    private static HashedResource getLatestClientJarUrl(HttpClient client, VersionMetadata metadata) throws IOException {
+        final JsonObject object = fetchJson(client, metadata.url()).getAsJsonObject();
+        final JsonObject jar = object.getAsJsonObject("downloads").getAsJsonObject("client");
+        return new HashedResource(jar.get("url").getAsString(), jar.get("sha1").getAsString());
+    }
+
+    /**
+     * Fetches and parses a JSON document.
+     *
+     * @param client The http client to send the request with
+     * @param url    The url of the JSON document
+     * @return The parsed JSON document
+     * @throws IOException If the request fails, is interrupted or answers with a non-2xx status code
+     * @since 3.0.0
+     */
+    private static JsonElement fetchJson(HttpClient client, String url) throws IOException {
+        return JsonParser.parseString(send(client, url, HttpResponse.BodyHandlers.ofString()));
+    }
+
+    /**
+     * Sends a GET request and returns the response body.
+     *
+     * @param client  The http client to send the request with
+     * @param url     The url to request
+     * @param handler The handler converting the response body
+     * @param <T>     The type of the response body
+     * @return The response body
+     * @throws IOException If the request fails, is interrupted or answers with a non-2xx status code
+     * @since 3.0.0
+     */
+    private static <T> T send(HttpClient client, String url, HttpResponse.BodyHandler<T> handler) throws IOException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url)).GET().build();
+        try {
+            HttpResponse<T> response = client.send(request, handler);
+            if (response.statusCode() / 100 != 2) {
+                throw new IOException("Expected 2xx from " + url + ", but received " + response.statusCode());
+            }
+            return response.body();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Request to " + url + " was interrupted", e);
         }
     }
 
@@ -642,7 +691,7 @@ public class TextureUtil implements TextureHolder {
      */
     private static String calculateSha1(Path path) throws NoSuchAlgorithmException, IOException {
         MessageDigest digest = MessageDigest.getInstance("SHA-1");
-        try (final BufferedInputStream stream = new BufferedInputStream(Files.newInputStream(path));
+        try (final InputStream stream = Files.newInputStream(path);
              final DigestOutputStream digestOutputStream = new DigestOutputStream(OutputStream.nullOutputStream(), digest)) {
             stream.transferTo(digestOutputStream);
             return HexFormat.of().formatHex(digest.digest());
@@ -882,7 +931,10 @@ public class TextureUtil implements TextureHolder {
         return closest;
     }
 
-    protected File getFolder() {
+    /**
+     * @since 3.0.0
+     */
+    protected Path getFolderPath() {
         return folder;
     }
 
@@ -899,7 +951,7 @@ public class TextureUtil implements TextureHolder {
     private ZipEntry getEntry(ZipFile file, String path) {
         ZipEntry entry = file.getEntry(path);
         if (entry == null) {
-            path = path.replace("/", File.separator);
+            path = path.replace('/', '\\');
             entry = file.getEntry(path);
         }
         return entry;
@@ -909,188 +961,190 @@ public class TextureUtil implements TextureHolder {
         Int2ObjectOpenHashMap<Integer> colorMap = new Int2ObjectOpenHashMap<>();
         Int2ObjectOpenHashMap<Long> distanceMap = new Int2ObjectOpenHashMap<>();
         Gson gson = new Gson();
-        if (folder.exists()) {
+        if (Files.exists(folder)) {
             // Get all the jar files
-            File[] files = folder.listFiles((dir, name) -> name.endsWith(".jar"));
+            List<Path> files = new ArrayList<>();
+            try (DirectoryStream<Path> jars = Files.newDirectoryStream(folder, "*.jar")) {
+                jars.forEach(files::add);
+            }
             // We expect the latest version to be already there, due to the download in TextureUtil#<init>
-            if (files == null || files.length == 0) {
+            if (files.isEmpty()) {
                 LOGGER.error("""
                         No version jar found in {}. Delete the named folder and restart your server to download the missing assets.
                         If no asset jar is created, please do so manually by creating a `FastAsyncWorldEdit/textures` folder with a `.minecraft/versions` jar or mods in it.""",
-                        folder.getPath());
+                        folder);
             }
-            if (files != null && (files.length > 0)) {
-                for (File file : files) {
-                    ZipFile zipFile = new ZipFile(file);
+            if (!files.isEmpty()) {
+                for (Path file : files) {
+                    try (ZipFile zipFile = new ZipFile(file.toFile())) {
 
-                    // Get all the groups in the current jar
-                    // The vanilla textures are in `assets/minecraft`
-                    // A jar may contain textures for multiple mods
-                    String[] modelsDir = {
-                            "assets/%1$s/models/block/%2$s.json",
-                            "assets/%1$s/models/item/%2$s.json"
-                    };
-                    String texturesDir = "assets/%1$s/textures/%2$s.png";
+                        // Get all the groups in the current jar
+                        // The vanilla textures are in `assets/minecraft`
+                        // A jar may contain textures for multiple mods
+                        String[] modelsDir = {
+                                "assets/%1$s/models/block/%2$s.json",
+                                "assets/%1$s/models/item/%2$s.json"
+                        };
+                        String texturesDir = "assets/%1$s/textures/%2$s.png";
 
-                    Type typeToken = new TypeToken<Map<String, Object>>() {
-                    }.getType();
+                        Type typeToken = new TypeToken<Map<String, Object>>() {
+                        }.getType();
 
-                    for (BlockType blockType : BlockTypesCache.values) {
-                        if (!blockType.getMaterial().isFullCube() || blockType.id().toLowerCase().contains("shulker")) {
-                            continue;
-                        }
-                        switch (blockType.id().toLowerCase(Locale.ROOT)) {
-                            case "slime_block":
-                            case "honey_block":
-                            case "mob_spawner":
-                            case "spawner":
-                                continue;
-                        }
-                        int combined = blockType.getInternalId();
-                        String id = blockType.id();
-                        String[] split = id.split(":", 2);
-                        String name = split.length == 1 ? id : split[1];
-                        String nameSpace = split.length == 1 ? "" : split[0];
-
-                        // Read models
-                        ZipEntry entry = null;
-                        for (final String dir : modelsDir) {
-                            String modelFileName = String.format(dir, nameSpace, name);
-                            if ((entry = getEntry(zipFile, modelFileName)) != null) {
-                                break;
-                            }
-                        }
-                        if (entry == null) {
-                            final String[] dirs = Arrays.stream(modelsDir).map(s -> String.format(s, nameSpace, name)).toArray(String[]::new);
-                            LOGGER.error("Cannot find {} in {}", dirs, file);
-                            continue;
-                        }
-
-                        String textureFileName;
-                        try (InputStream is = zipFile.getInputStream(entry)) {
-                            JsonReader reader = new JsonReader(new InputStreamReader(is, StandardCharsets.UTF_8));
-                            Map<String, Object> root = gson.fromJson(reader, typeToken);
-                            Map<String, Object> textures = (Map) root.get("textures");
-
-                            if (textures == null) {
+                        for (BlockType blockType : BlockTypesCache.values) {
+                            if (!blockType.getMaterial().isFullCube() || blockType.id().toLowerCase().contains("shulker")) {
                                 continue;
                             }
-                            Set<String> models = new HashSet<>();
-                            // Get models
-                            for (Map.Entry<String, Object> stringObjectEntry : textures.entrySet()) {
-                                Object value = stringObjectEntry.getValue();
-                                if (value instanceof String) {
-                                    models.add((String) value);
-                                } else if (value instanceof Map) {
-                                    value = ((Map<?, ?>) value).get("model");
-                                    if (value != null) {
+                            switch (blockType.id().toLowerCase(Locale.ROOT)) {
+                                case "slime_block":
+                                case "honey_block":
+                                case "mob_spawner":
+                                case "spawner":
+                                    continue;
+                            }
+                            int combined = blockType.getInternalId();
+                            String id = blockType.id();
+                            String[] split = id.split(":", 2);
+                            String name = split.length == 1 ? id : split[1];
+                            String nameSpace = split.length == 1 ? "" : split[0];
+
+                            // Read models
+                            ZipEntry entry = null;
+                            for (final String dir : modelsDir) {
+                                String modelFileName = String.format(dir, nameSpace, name);
+                                if ((entry = getEntry(zipFile, modelFileName)) != null) {
+                                    break;
+                                }
+                            }
+                            if (entry == null) {
+                                final String[] dirs = Arrays.stream(modelsDir).map(s -> String.format(s, nameSpace, name)).toArray(String[]::new);
+                                LOGGER.error("Cannot find {} in {}", dirs, file);
+                                continue;
+                            }
+
+                            String textureFileName;
+                            try (InputStream is = zipFile.getInputStream(entry)) {
+                                JsonReader reader = new JsonReader(new InputStreamReader(is, StandardCharsets.UTF_8));
+                                Map<String, Object> root = gson.fromJson(reader, typeToken);
+                                Map<String, Object> textures = (Map) root.get("textures");
+
+                                if (textures == null) {
+                                    continue;
+                                }
+                                Set<String> models = new HashSet<>();
+                                // Get models
+                                for (Map.Entry<String, Object> stringObjectEntry : textures.entrySet()) {
+                                    Object value = stringObjectEntry.getValue();
+                                    if (value instanceof String) {
                                         models.add((String) value);
-                                    }
-                                }
-                            }
-                            if (models.size() != 1) {
-                                continue;
-                            }
-
-                            String[] texSplit = models.iterator().next().split(":");
-                            String texture = texSplit[texSplit.length - 1];
-
-                            textureFileName = String.format(texturesDir, nameSpace, texture);
-                        }
-
-                        BufferedImage image = readImage(zipFile, textureFileName);
-                        if (image == null) {
-                            LOGGER.error("Cannot find {}", textureFileName);
-                            continue;
-                        }
-                        int color = ImageUtil.getColor(image);
-                        long distance = getDistance(image, color);
-                        distanceMap.put(combined, (Long) distance);
-                        colorMap.put(combined, (Integer) color);
-                    }
-                    Integer grass = null;
-                    {
-                        String grassFileName = String.format(texturesDir, "minecraft", "block/grass_block_top");
-                        BufferedImage image = readImage(zipFile, grassFileName);
-                        if (image != null) {
-                            grass = ImageUtil.getColor(image);
-                        }
-                    }
-                    if (grass != null) {
-                        colorMap.put(BlockTypes.GRASS_BLOCK.getInternalId(), grass);
-                        // assets\minecraft\textures\colormap
-                        ZipEntry grassEntry = getEntry(zipFile, "assets/minecraft/textures/colormap/grass.png");
-                        if (grassEntry != null) {
-                            try (InputStream is = zipFile.getInputStream(grassEntry)) {
-                                BufferedImage image = ImageIO.read(is);
-                                // Update biome colors
-                                for (BiomeColor biome : biomes) {
-                                    float adjTemp = Math.clamp(biome.temperature, 0.0f, 1.0f);
-                                    float adjRainfall = Math.clamp(biome.rainfall, 0.0f, 1.0f) * adjTemp;
-                                    int x = (int) (255 - adjTemp * 255);
-                                    int z = (int) (255 - adjRainfall * 255);
-                                    biome.grass = image.getRGB(x, z);
-                                }
-                            }
-                            // swampland: perlin - avoid
-                            biomes[6].grass = 0;
-                            biomes[134].grass = 0;
-                            // roofed forest: averaged w/ 0x28340A
-                            biomes[29].grass = multiplyColor(biomes[29].grass, 0x28340A + (255 << 24));
-                            biomes[157].grass = multiplyColor(biomes[157].grass, 0x28340A + (255 << 24));
-                            // mesa : 0x90814D
-                            biomes[37].grass = 0x90814D + (255 << 24);
-                            biomes[38].grass = 0x90814D + (255 << 24);
-                            biomes[39].grass = 0x90814D + (255 << 24);
-                            biomes[165].grass = 0x90814D + (255 << 24);
-                            biomes[166].grass = 0x90814D + (255 << 24);
-                            biomes[167].grass = 0x90814D + (255 << 24);
-                            List<BiomeColor> valid = new ArrayList<>();
-                            for (BiomeColor biome : biomes) {
-                                //biome.grass = multiplyColor(biome.grass, grass);
-                                if (biome.grass != 0 && !biome.name.equalsIgnoreCase("Unknown Biome")) {
-                                    valid.add(biome);
-                                }
-                                biome.grassCombined = multiplyColor(grass, biome.grass);
-                            }
-                            this.validBiomes = valid.toArray(new BiomeColor[0]);
-
-                            ArrayList<BiomeColor> uniqueColors = new ArrayList<>();
-                            Set<Integer> uniqueBiomesColors = new IntArraySet();
-                            for (BiomeColor color : validBiomes) {
-                                if (uniqueBiomesColors.add(color.grass)) {
-                                    uniqueColors.add(color);
-                                }
-                            }
-                            uniqueBiomesColors.clear();
-
-                            LongArrayList layerIds = new LongArrayList();
-                            LongArrayList layerColors = new LongArrayList();
-                            for (int i = 0; i < uniqueColors.size(); i++) {
-                                for (int j = i; j < uniqueColors.size(); j++) {
-                                    for (int k = j; k < uniqueColors.size(); k++) {
-                                        BiomeColor c1 = uniqueColors.get(i);
-                                        BiomeColor c2 = uniqueColors.get(j);
-                                        BiomeColor c3 = uniqueColors.get(k);
-                                        int average = averageColor(c1.grass, c2.grass, c3.grass);
-                                        if (uniqueBiomesColors.add(average)) {
-                                            layerColors.add(average);
-                                            layerIds.add((c1.id) + ((long) c2.id << 8) + ((long) c3.id << 16));
+                                    } else if (value instanceof Map) {
+                                        value = ((Map<?, ?>) value).get("model");
+                                        if (value != null) {
+                                            models.add((String) value);
                                         }
                                     }
                                 }
+                                if (models.size() != 1) {
+                                    continue;
+                                }
+
+                                String[] texSplit = models.iterator().next().split(":");
+                                String texture = texSplit[texSplit.length - 1];
+
+                                textureFileName = String.format(texturesDir, nameSpace, texture);
                             }
 
-                            validMixBiomeColors = new int[layerColors.size()];
-                            for (int i = 0; i < layerColors.size(); i++) {
-                                validMixBiomeColors[i] = (int) layerColors.getLong(i);
+                            BufferedImage image = readImage(zipFile, textureFileName);
+                            if (image == null) {
+                                LOGGER.error("Cannot find {}", textureFileName);
+                                continue;
                             }
-                            validMixBiomeIds = layerIds.toLongArray();
+                            int color = ImageUtil.getColor(image);
+                            long distance = getDistance(image, color);
+                            distanceMap.put(combined, (Long) distance);
+                            colorMap.put(combined, (Integer) color);
                         }
+                        Integer grass = null;
+                        {
+                            String grassFileName = String.format(texturesDir, "minecraft", "block/grass_block_top");
+                            BufferedImage image = readImage(zipFile, grassFileName);
+                            if (image != null) {
+                                grass = ImageUtil.getColor(image);
+                            }
+                        }
+                        if (grass != null) {
+                            colorMap.put(BlockTypes.GRASS_BLOCK.getInternalId(), grass);
+                            // assets\minecraft\textures\colormap
+                            ZipEntry grassEntry = getEntry(zipFile, "assets/minecraft/textures/colormap/grass.png");
+                            if (grassEntry != null) {
+                                try (InputStream is = zipFile.getInputStream(grassEntry)) {
+                                    BufferedImage image = ImageIO.read(is);
+                                    // Update biome colors
+                                    for (BiomeColor biome : biomes) {
+                                        float adjTemp = Math.clamp(biome.temperature, 0.0f, 1.0f);
+                                        float adjRainfall = Math.clamp(biome.rainfall, 0.0f, 1.0f) * adjTemp;
+                                        int x = (int) (255 - adjTemp * 255);
+                                        int z = (int) (255 - adjRainfall * 255);
+                                        biome.grass = image.getRGB(x, z);
+                                    }
+                                }
+                                // swampland: perlin - avoid
+                                biomes[6].grass = 0;
+                                biomes[134].grass = 0;
+                                // roofed forest: averaged w/ 0x28340A
+                                biomes[29].grass = multiplyColor(biomes[29].grass, 0x28340A + (255 << 24));
+                                biomes[157].grass = multiplyColor(biomes[157].grass, 0x28340A + (255 << 24));
+                                // mesa : 0x90814D
+                                biomes[37].grass = 0x90814D + (255 << 24);
+                                biomes[38].grass = 0x90814D + (255 << 24);
+                                biomes[39].grass = 0x90814D + (255 << 24);
+                                biomes[165].grass = 0x90814D + (255 << 24);
+                                biomes[166].grass = 0x90814D + (255 << 24);
+                                biomes[167].grass = 0x90814D + (255 << 24);
+                                List<BiomeColor> valid = new ArrayList<>();
+                                for (BiomeColor biome : biomes) {
+                                    //biome.grass = multiplyColor(biome.grass, grass);
+                                    if (biome.grass != 0 && !biome.name.equalsIgnoreCase("Unknown Biome")) {
+                                        valid.add(biome);
+                                    }
+                                    biome.grassCombined = multiplyColor(grass, biome.grass);
+                                }
+                                this.validBiomes = valid.toArray(new BiomeColor[0]);
 
+                                ArrayList<BiomeColor> uniqueColors = new ArrayList<>();
+                                Set<Integer> uniqueBiomesColors = new IntArraySet();
+                                for (BiomeColor color : validBiomes) {
+                                    if (uniqueBiomesColors.add(color.grass)) {
+                                        uniqueColors.add(color);
+                                    }
+                                }
+                                uniqueBiomesColors.clear();
+
+                                LongArrayList layerIds = new LongArrayList();
+                                LongArrayList layerColors = new LongArrayList();
+                                for (int i = 0; i < uniqueColors.size(); i++) {
+                                    for (int j = i; j < uniqueColors.size(); j++) {
+                                        for (int k = j; k < uniqueColors.size(); k++) {
+                                            BiomeColor c1 = uniqueColors.get(i);
+                                            BiomeColor c2 = uniqueColors.get(j);
+                                            BiomeColor c3 = uniqueColors.get(k);
+                                            int average = averageColor(c1.grass, c2.grass, c3.grass);
+                                            if (uniqueBiomesColors.add(average)) {
+                                                layerColors.add(average);
+                                                layerIds.add((c1.id) + ((long) c2.id << 8) + ((long) c3.id << 16));
+                                            }
+                                        }
+                                    }
+                                }
+
+                                validMixBiomeColors = new int[layerColors.size()];
+                                for (int i = 0; i < layerColors.size(); i++) {
+                                    validMixBiomeColors[i] = (int) layerColors.getLong(i);
+                                }
+                                validMixBiomeIds = layerIds.toLongArray();
+                            }
+
+                        }
                     }
-                    // Close the file
-                    zipFile.close();
                 }
             }
         }

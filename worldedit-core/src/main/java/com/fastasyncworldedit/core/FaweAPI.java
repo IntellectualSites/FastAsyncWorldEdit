@@ -11,7 +11,6 @@ import com.fastasyncworldedit.core.queue.IQueueExtent;
 import com.fastasyncworldedit.core.queue.implementation.ParallelQueueExtent;
 import com.fastasyncworldedit.core.regions.FaweMaskManager;
 import com.fastasyncworldedit.core.regions.RegionWrapper;
-import com.fastasyncworldedit.core.util.MainUtil;
 import com.fastasyncworldedit.core.util.MemUtil;
 import com.fastasyncworldedit.core.util.TaskManager;
 import com.fastasyncworldedit.core.util.WEManager;
@@ -27,7 +26,6 @@ import com.sk89q.worldedit.extent.AbstractDelegateExtent;
 import com.sk89q.worldedit.extent.Extent;
 import com.sk89q.worldedit.extent.clipboard.Clipboard;
 import com.sk89q.worldedit.extent.clipboard.io.ClipboardFormat;
-import com.sk89q.worldedit.extent.clipboard.io.ClipboardFormats;
 import com.sk89q.worldedit.internal.util.LogManagerCompat;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.regions.Region;
@@ -39,9 +37,12 @@ import com.sk89q.worldedit.world.World;
 import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
-import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URL;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -113,20 +114,6 @@ public class FaweAPI {
     }
 
     /**
-     * Just forwards to ClipboardFormat.SCHEMATIC.load(file).
-     *
-     * @param file the file to load
-     * @return a clipboard containing the schematic
-     * @see ClipboardFormat
-     * @deprecated Opens streams that are not then closed. Use {@link ClipboardFormats#findByFile(File)} and its relevant
-     *         methods to allow closing created streams/closing the reader (which will close the stream(s))
-     */
-    @Deprecated(forRemoval = true, since = "2.11.1")
-    public static Clipboard load(File file) throws IOException {
-        return ClipboardFormats.findByFile(file).load(file);
-    }
-
-    /**
      * Get a list of supported protection plugin masks.
      *
      * @return Set of FaweMaskManager
@@ -185,24 +172,28 @@ public class FaweAPI {
     }
 
     /**
-     * Get the DiskStorageHistory object representing a File.
+     * Get the DiskStorageHistory object representing a history file.
+     *
+     * @param file the {@code .bd} file, located at {@code <world>/<uuid>/<index>.bd}
+     * @since 3.0.0
      */
-    public static DiskStorageHistory getChangeSetFromFile(File file) {
-        if (!file.exists() || file.isDirectory()) {
+    public static DiskStorageHistory getChangeSetFromFile(Path file) {
+        if (!Files.isRegularFile(file)) {
             throw new IllegalArgumentException("Not a file!");
         }
         if (Settings.settings().history().useDisk()) {
             throw new IllegalArgumentException("History on disk not enabled!");
         }
-        if (!file.getName().toLowerCase(Locale.ROOT).endsWith(".bd")) {
+        String fileName = file.getFileName().toString();
+        if (!fileName.toLowerCase(Locale.ROOT).endsWith(".bd")) {
             throw new IllegalArgumentException("Not a BD file!");
         }
-        String[] path = file.getPath().split(File.separatorChar == '\\' ? "\\\\" : File.separator);
-        if (path.length < 3) {
+        int nameCount = file.getNameCount();
+        if (nameCount < 3) {
             throw new IllegalArgumentException("Not in history directory!");
         }
-        String worldName = path[path.length - 3];
-        String uuidString = path[path.length - 2];
+        String worldName = file.getName(nameCount - 3).toString();
+        String uuidString = file.getName(nameCount - 2).toString();
         World world = getWorld(worldName);
         if (world == null) {
             throw new IllegalArgumentException("Corresponding world does not exist: " + worldName);
@@ -213,7 +204,7 @@ public class FaweAPI {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("Invalid UUID from file path: " + uuidString);
         }
-        return new DiskStorageHistory(world, uuid, Integer.parseInt(file.getName().split("\\.")[0]));
+        return new DiskStorageHistory(world, uuid, Integer.parseInt(fileName.split("\\.")[0]));
     }
 
     /**
@@ -232,43 +223,43 @@ public class FaweAPI {
         if (!(extent instanceof World world)) {
             throw new IllegalArgumentException("Origin is not a valid world");
         }
-        File history = Fawe.platform().getPath()
+        Path history = Fawe.platform().getPath()
                 .resolve(Settings.settings().paths().history())
-                .resolve(world.getName())
-                .toFile();
-        if (!history.exists()) {
+                .resolve(world.getName());
+        if (!Files.exists(history)) {
             return new ArrayList<>();
         }
         long now = System.currentTimeMillis();
-        ArrayList<File> files = new ArrayList<>();
-        for (File userFile : history.listFiles()) {
-            if (!userFile.isDirectory()) {
-                continue;
-            }
-            UUID userUUID;
-            try {
-                userUUID = UUID.fromString(userFile.getName());
-            } catch (IllegalArgumentException e) {
-                continue;
-            }
-            if (user != null && !userUUID.equals(user)) {
-                continue;
-            }
-            ArrayList<Integer> ids = new ArrayList<>();
-            for (File file : userFile.listFiles()) {
-                if (file.getName().endsWith(".bd")) {
-                    if (timediff >= Integer.MAX_VALUE || now - file.lastModified() <= timediff) {
-                        files.add(file);
-                        if (files.size() > 2048) {
-                            return null;
+        ArrayList<Path> files = new ArrayList<>();
+        try (DirectoryStream<Path> userDirs = Files.newDirectoryStream(history, Files::isDirectory)) {
+            for (Path userDir : userDirs) {
+                UUID userUUID;
+                try {
+                    userUUID = UUID.fromString(userDir.getFileName().toString());
+                } catch (IllegalArgumentException e) {
+                    continue;
+                }
+                if (user != null && !userUUID.equals(user)) {
+                    continue;
+                }
+                try (DirectoryStream<Path> bdFiles = Files.newDirectoryStream(userDir, "*.bd")) {
+                    for (Path file : bdFiles) {
+                        if (timediff >= Integer.MAX_VALUE
+                                || now - Files.getLastModifiedTime(file).toMillis() <= timediff) {
+                            files.add(file);
+                            if (files.size() > 2048) {
+                                return null;
+                            }
                         }
                     }
                 }
             }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
         files.sort((a, b) -> {
-            String aName = a.getName();
-            String bName = b.getName();
+            String aName = a.getFileName().toString();
+            String bName = b.getFileName().toString();
             int aI = Integer.parseInt(aName.substring(0, aName.length() - 3));
             int bI = Integer.parseInt(bName.substring(0, bName.length() - 3));
             long value = aI - bI;
@@ -288,9 +279,13 @@ public class FaweAPI {
         );
         HashSet<RegionWrapper> regionSet = Sets.<RegionWrapper>newHashSet(bounds);
         ArrayList<DiskStorageHistory> result = new ArrayList<>();
-        for (File file : files) {
-            UUID uuid = UUID.fromString(file.getParentFile().getName());
-            DiskStorageHistory dsh = new DiskStorageHistory(world, uuid, Integer.parseInt(file.getName().split("\\.")[0]));
+        for (Path file : files) {
+            UUID uuid = UUID.fromString(file.getParent().getFileName().toString());
+            DiskStorageHistory dsh = new DiskStorageHistory(
+                    world,
+                    uuid,
+                    Integer.parseInt(file.getFileName().toString().split("\\.")[0])
+            );
             SimpleChangeSetSummary summary = dsh.summarize(boundsPlus, shallow);
             RegionWrapper region = new RegionWrapper(summary.minX, summary.maxX, extent.getMinY(), extent.getMaxY(), summary.minZ,
                     summary.maxZ
