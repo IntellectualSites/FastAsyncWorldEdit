@@ -15,29 +15,13 @@ import java.util.concurrent.CompletableFuture;
 @ApiStatus.Internal
 public enum PaperSupport {
     ;
-    public static final boolean PAPER;
-
-    static {
-        PAPER = hasClass("com.destroystokyo.paper.PaperConfig")
-            || hasClass("io.papermc.paper.configuration.Configuration");
-    }
-
-    public static boolean isPaper() {
-        return PAPER;
-    }
 
     public static CompletableFuture<Boolean> teleportAsync(Entity entity, Location location) {
-        if (isPaper()) {
-            return entity.teleportAsync(location);
-        }
-        return CompletableFuture.completedFuture(entity.teleport(location));
+        return entity.teleportAsync(location);
     }
 
     public static CompletableFuture<Boolean> teleportAsync(Entity entity, Location location, PlayerTeleportEvent.TeleportCause cause) {
-        if (isPaper()) {
-            return entity.teleportAsync(location, cause);
-        }
-        return CompletableFuture.completedFuture(entity.teleport(location, cause));
+        return entity.teleportAsync(location, cause);
     }
 
     public static CompletableFuture<Chunk> getChunkAtAsync(Location location) {
@@ -49,19 +33,6 @@ public enum PaperSupport {
     }
 
     public static CompletableFuture<Chunk> getChunkAtAsync(World world, int cx, int cz, boolean gen, boolean urgent) {
-        if (isPaper()) {
-            return world.getChunkAtAsync(cx, cz, gen, urgent);
-        } else {
-            return CompletableFuture.completedFuture(world.getChunkAt(cx, cz));
-        }
-    }
-
-    private static boolean hasClass(String className) {
-        try {
-            Class.forName(className);
-            return true;
-        } catch (ClassNotFoundException e) {
-            return false;
-        }
+        return world.getChunkAtAsync(cx, cz, gen, urgent);
     }
 }

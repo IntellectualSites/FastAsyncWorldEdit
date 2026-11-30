@@ -21,7 +21,6 @@ package com.sk89q.worldedit.bukkit;
 
 import com.fastasyncworldedit.bukkit.BukkitPermissionAttachmentManager;
 import com.fastasyncworldedit.bukkit.FaweBukkit;
-import com.fastasyncworldedit.bukkit.util.PaperSupport;
 import com.fastasyncworldedit.core.Fawe;
 import com.fastasyncworldedit.core.util.UpdateNotification;
 import com.fastasyncworldedit.core.util.WEManager;
@@ -140,30 +139,16 @@ public class WorldEditPlugin extends JavaPlugin {
         Objects.requireNonNull(attributes, "Could not retrieve manifest attributes");
         final String type = attributes.getValue("FAWE-Plugin-Jar-Type");
         Objects.requireNonNull(type, "Could not determine plugin jar type");
-        if (PaperSupport.isPaper()) {
-            if (type.equals("spigot")) {
-                LOGGER.warn(
-                        """
-                                
-                                **********************************************
-                                ** You are using the Spigot-mapped FAWE jar on a modern Paper version.
-                                ** This will result in slower first-run times and wasted disk space from plugin remapping.
-                                ** Download the Paper FAWE jar from Modrinth to avoid this: https://modrinth.com/plugin/fastasyncworldedit/
-                                **********************************************"""
-                );
-            }
-        } else {
-            if (type.equals("mojang")) {
-                throw new IllegalStateException(
-                        """
-                                
-                                **********************************************
-                                ** You are attempting to run the Paper FAWE jar on a Spigot server.
-                                ** Either switch to Paper (https://papermc.io), or download the correct FAWE jar for your platform
-                                ** from Modrinth: https://modrinth.com/plugin/fastasyncworldedit/
-                                **********************************************"""
-                );
-            }
+        if (type.equals("spigot")) {
+            LOGGER.warn(
+                    """
+                            
+                            **********************************************
+                            ** You are using the Spigot-mapped FAWE jar on a modern Paper version.
+                            ** This will result in slower first-run times and wasted disk space from plugin remapping.
+                            ** Download the Paper FAWE jar from Modrinth to avoid this: https://modrinth.com/plugin/fastasyncworldedit/
+                            **********************************************"""
+            );
         }
         //FAWE end
 
@@ -242,9 +227,7 @@ public class WorldEditPlugin extends JavaPlugin {
         // Now we can register events
         getServer().getPluginManager().registerEvents(new WorldEditListener(this), this);
         // register async tab complete, if available
-        if (PaperSupport.isPaper()) {
-            getServer().getPluginManager().registerEvents(new AsyncTabCompleteListener(), this);
-        }
+        getServer().getPluginManager().registerEvents(new AsyncTabCompleteListener(), this);
 
         if (Bukkit.getWorlds().isEmpty()) {
             setupPreWorldData();

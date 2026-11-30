@@ -1,8 +1,6 @@
 package com.sk89q.worldedit.bukkit.adapter.impl.fawe.v26_3;
 
 import com.fastasyncworldedit.bukkit.adapter.FaweAdapter;
-import com.fastasyncworldedit.bukkit.adapter.NMSRelighterFactory;
-import com.fastasyncworldedit.bukkit.util.PaperSupport;
 import com.fastasyncworldedit.core.FaweCache;
 import com.fastasyncworldedit.core.entity.LazyBaseEntity;
 import com.fastasyncworldedit.core.extent.processor.PlacementStateProcessor;
@@ -116,13 +114,8 @@ import org.bukkit.craftbukkit.util.TransformerLevelAccessor;
 import org.bukkit.entity.Player;
 import org.enginehub.linbus.tree.LinCompoundTag;
 
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -146,33 +139,9 @@ import static net.minecraft.core.registries.Registries.BIOME;
 public final class PaperweightFaweAdapter extends FaweAdapter<net.minecraft.nbt.Tag, ServerLevel> {
 
     private static final Logger LOGGER = LogManagerCompat.getLogger();
-    private static Method CHUNK_HOLDER_WAS_ACCESSIBLE_SINCE_LAST_SAVE;
     private static final Codec<DataComponentPatch> COMPONENTS_CODEC = DataComponentPatch.CODEC.optionalFieldOf(
             "components", DataComponentPatch.EMPTY
     ).codec();
-    // Paper renamed CraftItemStack#asCraftMirror to #asBukkitMirror; Spigot still uses the old name and no
-    // longer exists on the (Paper-only) compile classpath, so it has to be resolved reflectively.
-    private static final MethodHandle CRAFT_ITEM_STACK_AS_CRAFT_MIRROR_SPIGOT;
-
-    static {
-        try {
-            CHUNK_HOLDER_WAS_ACCESSIBLE_SINCE_LAST_SAVE = ChunkHolder.class.getDeclaredMethod("wasAccessibleSinceLastSave");
-        } catch (NoSuchMethodException ignored) { // may not be present in newer paper versions
-        }
-        MethodHandle asCraftMirror = null;
-        if (!PaperSupport.isPaper()) {
-            try {
-                asCraftMirror = MethodHandles.lookup().findStatic(
-                        CraftItemStack.class,
-                        "asCraftMirror",
-                        MethodType.methodType(org.bukkit.inventory.ItemStack.class, ItemStack.class)
-                );
-            } catch (ReflectiveOperationException e) {
-                LOGGER.error("Failed to resolve CraftItemStack#asCraftMirror for Spigot support", e);
-            }
-        }
-        CRAFT_ITEM_STACK_AS_CRAFT_MIRROR_SPIGOT = asCraftMirror;
-    }
 
     private final PaperweightMapChunkUtil mapUtil = new PaperweightMapChunkUtil();
 
@@ -504,7 +473,7 @@ public final class PaperweightFaweAdapter extends FaweAdapter<net.minecraft.nbt.
     public void sendFakeChunk(World world, Player player, ChunkPacket chunkPacket) {
         ServerLevel nmsWorld = getServerLevel(world);
         ChunkHolder map = PaperweightPlatformAdapter.getPlayerChunk(nmsWorld, chunkPacket.getChunkX(), chunkPacket.getChunkZ());
-        if (map != null && wasAccessibleSinceLastSave(map)) {
+        if (map != null) {
             boolean flag = false;
             // PlayerChunk.d players = map.players;
             Stream<ServerPlayer> stream = /*players.a(new ChunkCoordIntPair(packet.getChunkX(), packet.getChunkZ()), flag)
@@ -561,15 +530,7 @@ public final class PaperweightFaweAdapter extends FaweAdapter<net.minecraft.nbt.
                     .getOrThrow();
             stack.applyComponents(patch);
         }
-        if (PaperSupport.isPaper()) {
-            return CraftItemStack.asBukkitMirror(stack);
-        } else {
-            try {
-                return (org.bukkit.inventory.ItemStack) CRAFT_ITEM_STACK_AS_CRAFT_MIRROR_SPIGOT.invoke(stack);
-            } catch (Throwable t) {
-                throw new RuntimeException("Failed to invoke CraftItemStack#asCraftMirror", t);
-            }
-        }
+        return CraftItemStack.asBukkitMirror(stack);
     }
 
     @Override
@@ -885,11 +846,7 @@ public final class PaperweightFaweAdapter extends FaweAdapter<net.minecraft.nbt.
 
     @Override
     public RelighterFactory getRelighterFactory() {
-        if (PaperSupport.isPaper()) {
-            return new PaperweightStarlightRelighterFactory();
-        } else {
-            return new NMSRelighterFactory();
-        }
+        return new PaperweightStarlightRelighterFactory();
     }
 
     @Override
@@ -914,17 +871,6 @@ public final class PaperweightFaweAdapter extends FaweAdapter<net.minecraft.nbt.
     @Override
     public PlacementStateProcessor getPlatformPlacementProcessor(Extent extent, BlockTypeMask mask, Region region) {
         return new PaperweightPlacementStateProcessor(extent, mask, region);
-    }
-
-    private boolean wasAccessibleSinceLastSave(ChunkHolder holder) {
-        if (PaperSupport.isPaper()) { // Papers new chunk system has no related replacement - therefor we assume true.
-            return true;
-        }
-        try {
-            return (boolean) CHUNK_HOLDER_WAS_ACCESSIBLE_SINCE_LAST_SAVE.invoke(holder);
-        } catch (IllegalAccessException | InvocationTargetException ignored) {
-            return false;
-        }
     }
 
 }
