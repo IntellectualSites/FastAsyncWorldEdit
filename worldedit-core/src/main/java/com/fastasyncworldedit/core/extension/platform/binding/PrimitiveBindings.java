@@ -48,23 +48,6 @@ public class PrimitiveBindings extends Bindings {
      * @throws InputParseException on error
      */
     @Binding
-    public Boolean getBoolean(String argument) {
-        return switch (argument.toLowerCase(Locale.ROOT)) {
-            case "" -> throw new InputParseException(Caption.of("fawe.error.input-parser-exception"));
-            case "true", "yes", "on", "y", "1", "t" -> true;
-            case "false", "no", "off", "f", "n", "0" -> false;
-            default -> throw new InputParseException(Caption.of("fawe.error.invalid-boolean", TextComponent.of(argument)));
-        };
-    }
-
-    /**
-     * Gets a type from a {@link Binding}.
-     *
-     * @param argument the context
-     * @return the requested type
-     * @throws InputParseException on error
-     */
-    @Binding
     public Vector3 getVector3(String argument) {
         String[] radii = argument.split(",");
         final double radiusX;

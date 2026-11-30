@@ -19,23 +19,32 @@
 
 package com.sk89q.worldedit.command.argument;
 
+import com.fastasyncworldedit.core.configuration.Caption;
 import com.google.common.collect.ImmutableSetMultimap;
+import com.sk89q.worldedit.util.formatting.WorldEditText;
+import com.sk89q.worldedit.util.formatting.text.TextComponent;
 import org.enginehub.piston.CommandManager;
 import org.enginehub.piston.converter.MultiKeyConverter;
 import org.enginehub.piston.inject.Key;
 
+import java.util.Locale;
+
 public class BooleanConverter {
 
     public static void register(CommandManager commandManager) {
-        commandManager.registerConverter(
-                Key.of(Boolean.class),
+        commandManager.registerConverter(Key.of(Boolean.class),
                 MultiKeyConverter.builder(
                                 ImmutableSetMultimap.<Boolean, String>builder()
                                         .putAll(false, "off", "f", "false", "n", "no")
                                         .putAll(true, "on", "t", "true", "y", "yes")
                                         .build()
                         )
-                        .errorMessage(arg -> "Not a boolean value: " + arg)
+                        //FAWE start - translatable error
+                        .errorMessage(arg -> WorldEditText.reduceToText(
+                                Caption.of("fawe.error.invalid-boolean", TextComponent.of(arg)),
+                                Locale.getDefault()
+                        ))
+                        //FAWE end
                         .build()
         );
     }
