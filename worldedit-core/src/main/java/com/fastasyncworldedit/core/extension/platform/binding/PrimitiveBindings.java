@@ -25,20 +25,6 @@ public class PrimitiveBindings extends Bindings {
     /*
     Parsers
      */
-    @Binding
-    public Expression getExpression(String argument) throws ExpressionException {
-        try {
-            Expression expression = Expression.compile(argument);
-            expression.optimize();
-            return expression;
-        } catch (EvaluationException e) {
-            throw new InputParseException(String.format(
-                    "Expected '%s' to be a valid number (or a valid mathematical expression)", argument));
-        } catch (ExpressionException e) {
-            throw new InputParseException(String.format(
-                    "Expected '%s' to be a number or valid math expression (error: %s)", argument, e.getMessage()));
-        }
-    }
 
     /**
      * Gets a type from a {@link Binding}.
