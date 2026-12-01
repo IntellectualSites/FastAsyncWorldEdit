@@ -25,7 +25,9 @@ import javax.annotation.Nullable;
 import java.util.Collections;
 import java.util.List;
 
+//FAWE start - Retain indexed property implementation for packed block states
 public class IntegerProperty extends AbstractProperty<Integer> {
+//FAWE end
 
     //FAWE start
     private final int[] map;
@@ -78,7 +80,7 @@ public class IntegerProperty extends AbstractProperty<Integer> {
             // An exception will get thrown anyway if the property doesn't exist, so it's not really that important. Anyway, we can check the array instead of the string list
             //FAWE end
             if (val > 0 && val >= map.length) {
-                throw new IllegalArgumentException("Invalid int value: " + string + ". Must be in " + getValues().toString());
+                throw new IllegalArgumentException("Invalid int value: " + string + ". Must be in " + values().toString());
             }
             return val;
         } catch (NumberFormatException e) {
