@@ -99,8 +99,7 @@ public abstract class QueueHandler implements Trimable, Runnable {
     private long allocate = 50;
 
     protected QueueHandler() {
-        // TODO (folia) make main thread independent
-        // TaskManager.taskManager().repeat(this, 1);
+        TaskManager.taskManager().repeat(this, 1);
     }
 
     @ApiStatus.Internal
