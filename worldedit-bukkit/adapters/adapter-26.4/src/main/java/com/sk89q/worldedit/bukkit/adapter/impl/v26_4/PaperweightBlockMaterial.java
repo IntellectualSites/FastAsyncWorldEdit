@@ -72,6 +72,7 @@ public class PaperweightBlockMaterial extends BukkitBlockMaterial<Block, BlockSt
     }
 
     @Override
+    @SuppressWarnings("deprecation")
     public boolean isSolid() {
         return this.blockState.isSolid();
     }
@@ -116,8 +117,8 @@ public class PaperweightBlockMaterial extends BukkitBlockMaterial<Block, BlockSt
         return this.blockState.isRandomlyTicking();
     }
 
-    @SuppressWarnings("deprecation")
     @Override
+    @SuppressWarnings("deprecation")
     public boolean isMovementBlocker() {
         return this.blockState.isSolid();
     }

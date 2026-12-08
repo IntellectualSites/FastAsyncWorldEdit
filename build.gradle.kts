@@ -52,6 +52,7 @@ if (!project.hasProperty("gitCommitHash")) {
     }
 }
 
+
 val totalReport = tasks.register<JacocoReport>("jacocoTotalReport") {
     description = "Generates a combined JaCoCo coverage report for all subprojects."
     for (proj in subprojects) {

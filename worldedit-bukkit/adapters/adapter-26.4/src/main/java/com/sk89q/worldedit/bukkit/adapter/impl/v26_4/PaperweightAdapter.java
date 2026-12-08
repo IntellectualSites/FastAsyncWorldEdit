@@ -174,7 +174,6 @@ import org.enginehub.linbus.tree.LinShortTag;
 import org.enginehub.linbus.tree.LinStringTag;
 import org.enginehub.linbus.tree.LinTag;
 import org.enginehub.linbus.tree.LinTagType;
-import org.spigotmc.SpigotConfig;
 import org.spigotmc.WatchdogThread;
 
 import java.lang.ref.WeakReference;
@@ -234,12 +233,13 @@ public final class PaperweightAdapter implements BukkitImplAdapter<Tag> {
         var unused = CraftServer.class.cast(Bukkit.getServer());
 
         int dataVersion = SharedConstants.getCurrentVersion().dataVersion().version();
-        //FAWE start - Reject older servers while 26.4 is still unverified
-        if (dataVersion <= Constants.DATA_VERSION_MC_26_3) {
-            throw new RuntimeException("Force prevent this loading on <=26.3");
+        // TODO Fix for actual release (not rc-2)
+        if (dataVersion < Constants.DATA_VERSION_MC_26_4) {
+            if (dataVersion <= Constants.DATA_VERSION_MC_26_3) {
+                throw new RuntimeException("Force prevent this loading on <=26.3");
+            }
+            logger.warning(WRONG_VERSION);
         }
-        logger.warning(WRONG_VERSION);
-        //FAWE end
 
         serverWorldsField = CraftServer.class.getDeclaredField("worlds");
         serverWorldsField.setAccessible(true);
@@ -270,11 +270,13 @@ public final class PaperweightAdapter implements BukkitImplAdapter<Tag> {
         }
         this.watchdog = watchdog;
 
-        //TODO - FAWE - Update to whatever upstream changes to for consistency.
         try {
-            Class.forName("org.spigotmc.SpigotConfig");
-            SpigotConfig.config.set("world-settings.worldeditregentempworld.verbose", false);
-        } catch (ClassNotFoundException ignored) {
+            Class<?> clazz = Class.forName("org.spigotmc.SpigotConfig");
+            Field configField = clazz.getField("config");
+            Object config = configField.get(null);
+            Method setMethod = configField.getType().getMethod("set", String.class, Object.class);
+            setMethod.invoke(config, "world-settings.worldeditregentempworld.verbose", false);
+        } catch (ReflectiveOperationException ignored) {
             // It's fine if we couldn't set it
         }
     }
@@ -1011,16 +1013,15 @@ public final class PaperweightAdapter implements BukkitImplAdapter<Tag> {
                      PaperweightServerLevelDelegateProxy.newInstance(session, originalWorld, this)) {
             ChunkPos chunkPos = ChunkPos.containing(new BlockPos(pt.x(), pt.y(), pt.z()));
             RandomState randomState = chunkManager.randomState();
-            //TODO FIX ME - Broken in 26.4
             StructureStart structureStart = structure.generate(
                     structureRegistry.wrapAsHolder(structure), originalWorld.dimension(), originalWorld.registryAccess(),
                     chunkManager.getGenerator(), chunkManager.getGenerator().getBiomeSource(),
                     randomState.createClimateSampler(SamplerContext.builder().enableCaches().build()), randomState,
-                    originalWorld.getStructureTemplateManager(), originalWorld.getSeed(), chunkPos, 0,
+                    originalWorld.getStructureTemplateManager(), originalWorld.getSeed(), chunkPos,
                     proxyLevel.level(), biome -> true
             );
 
-            if (!structureStart.isValid()) {
+            if (structureStart == null) {
                 return false;
             } else {
                 BoundingBox boundingBox = structureStart.getBoundingBox();

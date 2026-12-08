@@ -6,7 +6,6 @@ import com.fastasyncworldedit.core.queue.IBatchProcessor;
 import com.fastasyncworldedit.core.queue.IChunk;
 import com.fastasyncworldedit.core.queue.IChunkGet;
 import com.fastasyncworldedit.core.queue.IChunkSet;
-import com.fastasyncworldedit.core.registry.state.PropertyKey;
 import com.sk89q.worldedit.extent.Extent;
 import com.sk89q.worldedit.world.block.BlockState;
 import com.sk89q.worldedit.world.block.BlockTypes;
@@ -157,15 +156,9 @@ public class PaperweightPostProcessor implements IBatchProcessor {
         return BlockState.getFromOrdinal(ordinal).getMaterial().isLiquid();
     }
 
-    //TODO FIXME IN 26.4
-    @SuppressWarnings("deprecation")
     private void addFluid(final ServerLevel serverLevel, final BlockState replacedState, final BlockPos position) {
-        Fluid type;
-        if (replacedState.getBlockType() == BlockTypes.LAVA) {
-            type = (int) replacedState.getState(PropertyKey.LEVEL) == 0 ? Fluids.LAVA : Fluids.FLOWING_LAVA;
-        } else {
-            type = (int) replacedState.getState(PropertyKey.LEVEL) == 0 ? Fluids.WATER : Fluids.FLOWING_WATER;
-        }
+        // Source and flowing states share a fluid type in 26.4
+        Fluid type = replacedState.getBlockType() == BlockTypes.LAVA ? Fluids.LAVA : Fluids.WATER;
         serverLevel.scheduleTick(
                 position,
                 type,
