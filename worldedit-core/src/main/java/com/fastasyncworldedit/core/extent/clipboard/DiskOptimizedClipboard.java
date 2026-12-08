@@ -79,7 +79,6 @@ public class DiskOptimizedClipboard extends LinearClipboard {
     private FileChannel fileChannel = null;
     private boolean hasBiomes = false;
     private boolean canHaveBiomes = true;
-    private int nbtBytesRemaining;
 
     /**
      * Creates a new DiskOptimizedClipboard for the given region. Creates or overwrites a file using the given UUID as a name.
@@ -146,7 +145,6 @@ public class DiskOptimizedClipboard extends LinearClipboard {
             long fileLength = (long) (getVolume() << 1) + (long) headerSize;
             braf.setLength(0);
             braf.setLength(fileLength);
-            this.nbtBytesRemaining = Integer.MAX_VALUE - (int) fileLength;
             init();
             // write getLength() etc
             byteBuffer.putChar(2, (char) (VERSION));
@@ -189,7 +187,6 @@ public class DiskOptimizedClipboard extends LinearClipboard {
             this.file = file;
             this.braf = new RandomAccessFile(file, "rw");
             braf.setLength(file.length());
-            this.nbtBytesRemaining = Integer.MAX_VALUE - (int) file.length();
             init();
 
             int biomeLength = ((getHeight() >> 2) + 1) * ((getLength() >> 2) + 1) * ((getWidth() >> 2) + 1);
@@ -247,9 +244,21 @@ public class DiskOptimizedClipboard extends LinearClipboard {
         }
     }
 
+    private long getBiomeLength() {
+        return (long) ((getHeight() >> 2) + 1) * ((getLength() >> 2) + 1) * ((getWidth() >> 2) + 1);
+    }
+
+    private long getDataLength() {
+        return headerSize + ((long) getVolume() << 1) + (hasBiomes ? getBiomeLength() : 0);
+    }
+
     private void loadNBTFromFileFooter(int nbtCount, int entitiesCount, long biomeLength) throws IOException {
-        int biomeBlocksLength = headerSize + (getVolume() << 1) + (hasBiomes ? (int) biomeLength : 0);
-        MappedByteBuffer tmp = fileChannel.map(FileChannel.MapMode.READ_ONLY, biomeBlocksLength, braf.length());
+        long biomeBlocksLength = headerSize + ((long) getVolume() << 1) + (hasBiomes ? biomeLength : 0);
+        long nbtLength = braf.length() - biomeBlocksLength;
+        if (nbtLength <= 0) {
+            return;
+        }
+        MappedByteBuffer tmp = fileChannel.map(FileChannel.MapMode.READ_ONLY, biomeBlocksLength, nbtLength);
         try (NBTInputStream nbtIS = new NBTInputStream(MainUtil.getCompressedIS(new ByteBufferInputStream(tmp)))) {
             Iterator<CompoundTag> iter = nbtIS.toIterator();
             while (nbtCount > 0 && iter.hasNext()) { // TileEntities are stored "before" entities
@@ -287,6 +296,8 @@ public class DiskOptimizedClipboard extends LinearClipboard {
             }
         } catch (Exception e) {
             e.printStackTrace();
+        } finally {
+            closeDirectBuffer(tmp);
         }
     }
 
@@ -347,7 +358,6 @@ public class DiskOptimizedClipboard extends LinearClipboard {
                 long length =
                         headerSize + ((long) getVolume() << 1) + (long) ((getHeight() >> 2) + 1) * ((getLength() >> 2) + 1) * ((getWidth() >> 2) + 1);
                 this.braf.setLength(length);
-                this.nbtBytesRemaining = Integer.MAX_VALUE - (int) length;
                 init();
             } catch (IOException e) {
                 e.printStackTrace();
@@ -515,10 +525,12 @@ public class DiskOptimizedClipboard extends LinearClipboard {
     public void close() {
         try {
             if (byteBuffer != null) {
+                byte[] nbtOutput = null;
+                boolean saveNbt = headerSize >= VERSION_2_HEADER_SIZE && Settings.settings().CLIPBOARD.SAVE_CLIPBOARD_NBT_TO_DISK;
                 if (headerSize >= VERSION_2_HEADER_SIZE) {
-                    if (Settings.settings().CLIPBOARD.SAVE_CLIPBOARD_NBT_TO_DISK) {
+                    if (saveNbt) {
                         try {
-                            writeNBTToDisk();
+                            nbtOutput = serializeNBTForDisk();
                         } catch (Exception e) {
                             LOGGER.error("Unable to save NBT data to disk.", e);
                         }
@@ -526,12 +538,19 @@ public class DiskOptimizedClipboard extends LinearClipboard {
                     writeBiomeStatusToHeader();
                 }
                 byteBuffer.force();
-                fileChannel.close();
-                braf.close();
-                file.setWritable(true);
                 MappedByteBuffer tmpBuffer = byteBuffer;
                 byteBuffer = null;
                 closeDirectBuffer(tmpBuffer);
+                if (saveNbt) {
+                    try {
+                        writeNBTFooter(nbtOutput);
+                    } catch (Exception e) {
+                        LOGGER.error("Unable to save NBT data to disk.", e);
+                    }
+                }
+                fileChannel.close();
+                braf.close();
+                file.setWritable(true);
                 fileChannel = null;
                 braf = null;
             } else if (fileChannel != null) {
@@ -552,11 +571,11 @@ public class DiskOptimizedClipboard extends LinearClipboard {
         }
     }
 
-    private void writeNBTToDisk() throws IOException {
+    private byte[] serializeNBTForDisk() throws IOException {
         if (!nbtMap.isEmpty() || !entities.isEmpty()) {
+            int remaining = (int) Math.max(0L, Integer.MAX_VALUE - getDataLength());
             byte[] output = null;
             boolean entitiesFit = false;
-            // Closing a BAOS does nothing
             ByteArrayOutputStream baOS = new ByteArrayOutputStream();
             try (NBTOutputStream nbtOS = new NBTOutputStream(MainUtil.getCompressedOS(
                     baOS,
@@ -571,19 +590,18 @@ public class DiskOptimizedClipboard extends LinearClipboard {
                         e.printStackTrace();
                     }
                     nbtOS.flush();
-                    if (baOS.size() > nbtBytesRemaining) {
+                    if (baOS.size() > remaining) {
                         LOGGER.warn(
                                 "Clipboard file {} does not have enough remaining space to store NBT data on disk.",
                                 file.getName()
                         );
                         writeNBTSavedCountToHeader(0);
                         writeEntitiesSavedCountToHeader(0);
-                        return;
+                        return null;
                     } else {
                         writeNBTSavedCountToHeader(nbtMap.size());
-                        nbtBytesRemaining -= baOS.size();
                     }
-                    output = baOS.toByteArray(); //Keep this in case entities are unable to fit.
+                    output = baOS.toByteArray();
                 }
 
                 if (!entities.isEmpty()) {
@@ -604,7 +622,7 @@ public class DiskOptimizedClipboard extends LinearClipboard {
                         e.printStackTrace();
                     }
                     nbtOS.flush();
-                    if (baOS.size() > nbtBytesRemaining) {
+                    if (baOS.size() > remaining) {
                         LOGGER.warn(
                                 "Clipboard file {} does not have enough remaining space to store entity data on disk.",
                                 file.getName()
@@ -617,28 +635,34 @@ public class DiskOptimizedClipboard extends LinearClipboard {
                 }
             }
 
-            if (entitiesFit) {
-                output = baOS.toByteArray();
+            if (entitiesFit || entities.isEmpty()) {
+                byte[] finalized = baOS.toByteArray();
+                if (finalized.length <= remaining) {
+                    output = finalized;
+                }
             }
 
-            if (output == null) {
-                return;
-            }
-
-            long currentLength = this.braf.length();
-            this.braf.setLength(currentLength + baOS.size());
-            MappedByteBuffer tempBuffer = fileChannel.map(
-                    FileChannel.MapMode.READ_WRITE,
-                    currentLength,
-                    baOS.size()
-            );
-            tempBuffer.put(output);
-            tempBuffer.force();
-            closeDirectBuffer(tempBuffer);
+            return output;
         } else {
             writeNBTSavedCountToHeader(0);
             writeEntitiesSavedCountToHeader(0);
+            return null;
         }
+    }
+
+    private void writeNBTFooter(byte[] output) throws IOException {
+        long dataLength = getDataLength();
+        if (output == null || output.length == 0) {
+            this.braf.setLength(dataLength);
+            return;
+        }
+        this.braf.setLength(dataLength + output.length);
+        ByteBuffer buffer = ByteBuffer.wrap(output);
+        long pos = dataLength;
+        while (buffer.hasRemaining()) {
+            pos += fileChannel.write(buffer, pos);
+        }
+        fileChannel.force(false);
     }
 
     @Override
