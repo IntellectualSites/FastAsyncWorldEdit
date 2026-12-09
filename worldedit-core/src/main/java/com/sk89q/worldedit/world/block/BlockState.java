@@ -179,7 +179,7 @@ public class BlockState implements BlockStateHolder<BlockState>, Pattern {
 
         if (propList.size() == 1) {
             AbstractProperty<?> property = (AbstractProperty<?>) propList.get(0);
-            String name = property.getName();
+            String name = property.name();
 
             charSequence.setSubstring(propStrStart + name.length() + 2, state.length() - 1);
             try {
@@ -220,12 +220,12 @@ public class BlockState implements BlockStateHolder<BlockState>, Pattern {
                             throw new InputParseException(Caption.of(
                                     "fawe.error.invalid-block-state-property",
                                     TextComponent.of(charSequence.toString()),
-                                    TextComponent.of(property.getName()),
+                                    TextComponent.of(property.name()),
                                     TextComponent.of(state)
                             ), e);
                         }
                         if (index == -1) {
-                            throw SuggestInputParseException.of(charSequence.toString(), (List<Object>) property.getValues());
+                            throw SuggestInputParseException.of(charSequence.toString(), (List<Object>) property.values());
                         }
                         stateId = property.modifyIndex(stateId, index);
                     } else {
@@ -239,7 +239,7 @@ public class BlockState implements BlockStateHolder<BlockState>, Pattern {
                                     Caption.of("worldedit.error.parser.unknown-property", key + ":" + input, type),
                                     () ->
                                             finalType.getProperties().stream()
-                                                    .map(Property::getName)
+                                                    .map(Property::name)
                                                     .filter(p -> StringMan.blockStateMatches(input, p))
                                                     .sorted(StringMan.blockStateComparator(input))
                                                     .collect(Collectors.toList())
@@ -317,7 +317,7 @@ public class BlockState implements BlockStateHolder<BlockState>, Pattern {
             throw new IllegalArgumentException("Property not found: " + property);
         } catch (Exception e) {
             throw new UnsupportedOperationException(
-                    "Error resolving property " + property.getName() + " for block type " + getBlockType().id() + "(nullable) value " + value,
+                    "Error resolving property " + property.name() + " for block type " + getBlockType().id() + "(nullable) value " + value,
                     e
             );
         }
@@ -332,7 +332,7 @@ public class BlockState implements BlockStateHolder<BlockState>, Pattern {
             throw new IllegalArgumentException("Property not found: " + property);
         } catch (Exception e) {
             throw new UnsupportedOperationException(
-                    "Error resolving property " + property.getName() + " for blocktype " + getBlockType().id(),
+                    "Error resolving property " + property.name() + " for blocktype " + getBlockType().id(),
                     e
             );
         }

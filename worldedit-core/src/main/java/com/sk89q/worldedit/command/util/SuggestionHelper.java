@@ -100,18 +100,18 @@ public final class SuggestionHelper {
                             return propertyMap.keySet().stream().filter(p -> !matchedProperties.contains(p)).map(prop ->
                                     lastValidInput + prop + "=");
                         case 1:
-                            return matchingProps.get(0).getValues().stream().map(val ->
-                                    lastValidInput + matchingProps.get(0).getName() + "="
+                            return matchingProps.get(0).values().stream().map(val ->
+                                    lastValidInput + matchingProps.get(0).name() + "="
                                             + val.toString().toLowerCase(Locale.ROOT));
                         default:
-                            return matchingProps.stream().map(p -> lastValidInput + p.getName() + "=");
+                            return matchingProps.stream().map(p -> lastValidInput + p.name() + "=");
                     }
                 } else {
                     Property<?> prop = propertyMap.get(matchProp);
                     if (prop == null) {
                         return propertyMap.keySet().stream().map(p -> lastValidInput + p);
                     }
-                    final List<String> values = prop.getValues().stream().map(v -> v.toString().toLowerCase(Locale.ROOT)).collect(
+                    final List<String> values = prop.values().stream().map(v -> v.toString().toLowerCase(Locale.ROOT)).collect(
                             Collectors.toList());
                     String matchVal = propVal[1].toLowerCase(Locale.ROOT);
                     List<String> matchingVals = values
@@ -119,16 +119,16 @@ public final class SuggestionHelper {
                             .filter(val -> val.startsWith(matchVal))
                             .collect(Collectors.toList());
                     if (matchingVals.isEmpty()) {
-                        return values.stream().map(val -> lastValidInput + prop.getName() + "=" + val);
+                        return values.stream().map(val -> lastValidInput + prop.name() + "=" + val);
                     } else {
-                        if (matchingVals.size() == 1 && matchingVals.get(0).equals(matchVal)) {
-                            String currProp = lastValidInput + prop.getName() + "=" + matchVal;
+                        if (matchingVals.size() == 1 && matchingVals.getFirst().equals(matchVal)) {
+                            String currProp = lastValidInput + prop.name() + "=" + matchVal;
                             if (matchingVals.size() < values.size()) {
                                 return Stream.of(currProp + "] ", currProp + ",");
                             }
                             return Stream.of(currProp + "] ");
                         }
-                        return matchingVals.stream().map(val -> lastValidInput + prop.getName() + "=" + val);
+                        return matchingVals.stream().map(val -> lastValidInput + prop.name() + "=" + val);
                     }
                 }
             } else {
@@ -142,7 +142,7 @@ public final class SuggestionHelper {
                 }
                 try {
                     prop.getValueFor(propVal[1]);
-                    matchedProperties.add(prop.getName());
+                    matchedProperties.add(prop.name());
                 } catch (IllegalArgumentException ignored) {
                     return Stream.empty();
                 }

@@ -26,7 +26,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
+//FAWE start - Retain indexed property implementation for packed block states
 public class DirectionalProperty extends AbstractProperty<Direction> {
+//FAWE end
 
     //FAWE start
     private final int[] map;
@@ -68,8 +70,8 @@ public class DirectionalProperty extends AbstractProperty<Direction> {
     @Override
     public Direction getValueFor(final String string) {
         Direction direction = Direction.valueOf(string.toUpperCase(Locale.ROOT));
-        if (!getValues().contains(direction)) {
-            throw new IllegalArgumentException("Invalid direction value: " + string + ". Must be in " + getValues().toString());
+        if (!values().contains(direction)) {
+            throw new IllegalArgumentException("Invalid direction value: " + string + ". Must be in " + values().toString());
         }
         return direction;
     }
