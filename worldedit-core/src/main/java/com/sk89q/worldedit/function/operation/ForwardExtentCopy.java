@@ -108,7 +108,7 @@ public class ForwardExtentCopy implements Operation {
     private EntityVisitor lastEntityVisitor;
 
     private int affectedBlocks;
-    private int affectedBiomeCols;
+    private int affectedBiomes;
     private int affectedEntities;
 
     /**
@@ -301,7 +301,7 @@ public class ForwardExtentCopy implements Operation {
      * @return the number of affected
      */
     public int getAffected() {
-        return affectedBlocks + affectedBiomeCols + affectedEntities;
+        return affectedBlocks + affectedBiomes + affectedEntities;
     }
 
     @Override
@@ -312,7 +312,7 @@ public class ForwardExtentCopy implements Operation {
         }
         //FAWE end
         if (lastBiomeVisitor != null) {
-            affectedBiomeCols += lastBiomeVisitor.getAffected();
+            affectedBiomes += lastBiomeVisitor.getAffected();
             lastBiomeVisitor = null;
         }
         if (lastEntityVisitor != null) {
@@ -459,7 +459,7 @@ public class ForwardExtentCopy implements Operation {
         affectedBlocks += blockCopy.getAffected();
         if (copyingBiomes) {
             // We know biomes will have happened unless something else has gone wrong. Just calculate it.
-            affectedBiomeCols += source.fullySupports3DBiomes() ? (getAffected() >> 2) : (region.getWidth() * region.getLength());
+            affectedBiomes += source.fullySupports3DBiomes() ? (getAffected() >> 2) : (region.getWidth() * region.getLength());
         }
         //FAWE end
         return null;
@@ -554,7 +554,7 @@ public class ForwardExtentCopy implements Operation {
                 ),
                 Caption.of(
                         "worldedit.operation.affected.biome",
-                        TextComponent.of(affectedBiomeCols)
+                        TextComponent.of(affectedBiomes)
                 ),
                 Caption.of(
                         "worldedit.operation.affected.entity",
