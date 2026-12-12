@@ -80,22 +80,27 @@ public class SurfaceAngleMask extends AbstractExtentMask {
     }
 
     private boolean nextToAir(BlockVector3 blockVector3) {
-        if (getExtent().getBlock(blockVector3.add(1, 0, 0)).toBaseBlock().getMaterial().isAir()) {
+        // Read the neighbours by their coordinates, as AngleMask does: the caller may pass a reused
+        // MutableBlockVector3, which add() would move
+        int x = blockVector3.x();
+        int y = blockVector3.y();
+        int z = blockVector3.z();
+        if (getExtent().getBlock(x + 1, y, z).toBaseBlock().getMaterial().isAir()) {
             return true;
         }
-        if (getExtent().getBlock(blockVector3.add(-1, 0, 0)).toBaseBlock().getMaterial().isAir()) {
+        if (getExtent().getBlock(x - 1, y, z).toBaseBlock().getMaterial().isAir()) {
             return true;
         }
-        if (getExtent().getBlock(blockVector3.add(0, 1, 0)).toBaseBlock().getMaterial().isAir()) {
+        if (getExtent().getBlock(x, y + 1, z).toBaseBlock().getMaterial().isAir()) {
             return true;
         }
-        if (getExtent().getBlock(blockVector3.add(0, -1, 0)).toBaseBlock().getMaterial().isAir()) {
+        if (getExtent().getBlock(x, y - 1, z).toBaseBlock().getMaterial().isAir()) {
             return true;
         }
-        if (getExtent().getBlock(blockVector3.add(0, 0, 1)).toBaseBlock().getMaterial().isAir()) {
+        if (getExtent().getBlock(x, y, z + 1).toBaseBlock().getMaterial().isAir()) {
             return true;
         }
-        return getExtent().getBlock(blockVector3.add(0, 0, -1)).toBaseBlock().getMaterial().isAir();
+        return getExtent().getBlock(x, y, z - 1).toBaseBlock().getMaterial().isAir();
     }
 
 }
