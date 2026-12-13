@@ -80,8 +80,6 @@ public class SurfaceAngleMask extends AbstractExtentMask {
     }
 
     private boolean nextToAir(BlockVector3 blockVector3) {
-        // Read the neighbours by their coordinates, as AngleMask does: the caller may pass a reused
-        // MutableBlockVector3, which add() would move
         int x = blockVector3.x();
         int y = blockVector3.y();
         int z = blockVector3.z();
