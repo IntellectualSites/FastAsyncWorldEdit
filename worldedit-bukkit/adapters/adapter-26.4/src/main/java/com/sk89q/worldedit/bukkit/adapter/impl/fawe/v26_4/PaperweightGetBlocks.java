@@ -162,7 +162,8 @@ public class PaperweightGetBlocks extends AbstractBukkitGetBlocks<ServerLevel, L
     @Override
     public BiomeType getBiomeType(int x, int y, int z) {
         LevelChunkSection section = getSections(false)[(y >> 4) - getMinSectionPosition()];
-        Holder<Biome> biomes = section.getBiome(x >> 2, (y & 15) >> 2, z >> 2);
+        // 26.4 stores biomes per block, so the section takes block-local coordinates
+        Holder<Biome> biomes = section.getBiome(x & 15, y & 15, z & 15);
         return PaperweightPlatformAdapter.adapt(biomes, serverLevel);
     }
 
@@ -408,6 +409,7 @@ public class PaperweightGetBlocks extends AbstractBukkitGetBlocks<ServerLevel, L
                             if (existingSection == null) {
                                 PalettedContainer<Holder<Biome>> biomeData = PaperweightPlatformAdapter.getBiomePalettedContainer(
                                         biomes[setSectionIndex],
+                                        serverLevel.palettedContainerFactory(),
                                         biomeHolderIdMap
                                 );
                                 LevelChunkSection newSection = PaperweightPlatformAdapter.newChunkSection(
@@ -485,7 +487,11 @@ public class PaperweightGetBlocks extends AbstractBukkitGetBlocks<ServerLevel, L
 
                         PalettedContainer<Holder<Biome>> biomeData = biomes == null ?
                                 serverLevel.palettedContainerFactory().createForBiomes() :
-                                PaperweightPlatformAdapter.getBiomePalettedContainer(biomes[setSectionIndex], biomeHolderIdMap);
+                                PaperweightPlatformAdapter.getBiomePalettedContainer(
+                                        biomes[setSectionIndex],
+                                        serverLevel.palettedContainerFactory(),
+                                        biomeHolderIdMap
+                                );
                         newSection = PaperweightPlatformAdapter.newChunkSection(
                                 layerNo,
                                 setArr,
@@ -980,24 +986,9 @@ public class PaperweightGetBlocks extends AbstractBukkitGetBlocks<ServerLevel, L
         if (biomes == null || (sectionBiomes = biomes[sectionIndex]) == null) {
             return null;
         }
-        PalettedContainer<Holder<Biome>> biomeData = data.recreate();
-        for (int y = 0, index = 0; y < 4; y++) {
-            for (int z = 0; z < 4; z++) {
-                for (int x = 0; x < 4; x++, index++) {
-                    BiomeType biomeType = sectionBiomes[index];
-                    if (biomeType == null) {
-                        biomeData.set(x, y, z, data.get(x, y, z));
-                    } else {
-                        biomeData.set(
-                                x,
-                                y,
-                                z,
-                                biomeHolderIdMap.byIdOrThrow(adapter.getInternalBiomeId(biomeType))
-                        );
-                    }
-                }
-            }
-        }
+        // Copy rather than recreate: cells FAWE does not set keep their (per-block, since 26.4) biomes.
+        PalettedContainer<Holder<Biome>> biomeData = data.copy();
+        PaperweightPlatformAdapter.fillBiomeCells(biomeData, sectionBiomes, biomeHolderIdMap);
         return biomeData;
     }
 

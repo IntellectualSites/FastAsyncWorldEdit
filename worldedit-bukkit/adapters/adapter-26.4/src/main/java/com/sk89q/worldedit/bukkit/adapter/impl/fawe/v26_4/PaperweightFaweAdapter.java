@@ -522,10 +522,10 @@ public final class PaperweightFaweAdapter extends FaweAdapter<net.minecraft.nbt.
     public boolean canPlaceAt(World world, BlockVector3 blockVector3, BlockState blockState) {
         int internalId = BlockStateIdAccess.getBlockStateId(blockState);
         net.minecraft.world.level.block.state.BlockState blockState1 = Block.stateById(internalId);
-        return blockState1.getPostProcessPos(
+        return blockState1.canSurvive(
                 getServerLevel(world),
                 new BlockPos(blockVector3.x(), blockVector3.y(), blockVector3.z())
-        ) != null;
+        );
     }
 
     @Override

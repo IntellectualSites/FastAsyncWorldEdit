@@ -66,10 +66,8 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
@@ -503,78 +501,64 @@ public final class PaperweightPlatformAdapter extends NMSAdapter {
 
     /**
      * Create a new {@link PalettedContainer<Biome>}. Should only be used if no biome container existed beforehand.
+     * Cells without a biome keep the factory's default biome (plains).
      */
     public static PalettedContainer<Holder<Biome>> getBiomePalettedContainer(
             BiomeType[] biomes,
+            PalettedContainerFactory containerFactory,
             IdMap<Holder<Biome>> biomeRegistry
     ) {
         if (biomes == null) {
             return null;
         }
+        // createForBiomes uses the block-resolution (16x16x16) strategy that 26.4 chunk sections use, so no hand-sized
+        // packed data is needed
+        PalettedContainer<Holder<Biome>> biomePalettedContainer = containerFactory.createForBiomes();
+        fillBiomeCells(biomePalettedContainer, biomes, biomeRegistry);
+        return biomePalettedContainer;
+    }
+
+    /**
+     * Write FAWE's per-section biomes into a 26.4 block-resolution container. FAWE stores one biome per 4x4x4 cell
+     * (64 per section, indexed {@code y << 4 | z << 2 | x}); each non-null cell is written to all 64 blocks it covers.
+     * Null cells are left untouched.
+     *
+     * @param container     container to write to. Must not be shared with a live section while writing.
+     * @param sectionBiomes FAWE's 64 cell biomes for this section
+     * @param biomeRegistry biome id map
+     */
+    static void fillBiomeCells(
+            PalettedContainer<Holder<Biome>> container,
+            BiomeType[] sectionBiomes,
+            IdMap<Holder<Biome>> biomeRegistry
+    ) {
         BukkitImplAdapter<?> adapter = WorldEditPlugin.getInstance().getBukkitImplAdapter();
-        // Don't stream this as typically will see 1-4 biomes; stream overhead is large for the small length
-        final List<Holder<Biome>> palette = new ArrayList<>();
-        for (BiomeType biomeType : new LinkedList<>(Set.of(biomes))) {
-            if (biomeType == null) {
-                palette.add(biomeRegistry.byId(adapter.getInternalBiomeId(BiomeTypes.PLAINS)));
-                continue;
-            }
-            palette.add(biomeRegistry.byId(adapter.getInternalBiomeId(biomeType)));
-        }
-        int biomeCount = palette.size();
-        int bitsPerEntry = MathMan.log2nlz(biomeCount - 1);
-
-        if (bitsPerEntry > 3) {
-            bitsPerEntry = MathMan.log2nlz(biomeRegistry.size() - 1);
-        }
-
-        int bitsPerEntryNonZero = Math.max(bitsPerEntry, 1); // We do want to use zero sometimes
-        final int arrayLength = MathMan.longArrayLength(bitsPerEntryNonZero, 64);
-
-        var strategy = Strategy.createForBiomes(biomeRegistry);
-        var packedData = new PalettedContainerRO.PackedData<>(
-                palette, Optional.of(LongStream.of(new long[arrayLength])), bitsPerEntry
-        );
-        DataResult<PalettedContainer<Holder<Biome>>> result;
-        if (PaperSupport.isPaper()) {
-            result = PalettedContainer.unpack(
-                    strategy,
-                    packedData,
-                    biomeRegistry.byIdOrThrow(adapter.getInternalBiomeId(BiomeTypes.PLAINS)),
-                    null
-            );
-        } else {
-            try {
-                //noinspection unchecked
-                result = (DataResult<PalettedContainer<Holder<Biome>>>)
-                    palettedContainerUnpackSpigot.invokeExact(strategy, packedData);
-            } catch (Throwable e) {
-                throw new RuntimeException("Failed to create biome palette for Spigot", e);
-            }
-        }
-        var biomePalettedContainer = result.getOrThrow();
-
-        int index = 0;
-        for (int y = 0; y < 4; y++) {
-            for (int z = 0; z < 4; z++) {
-                for (int x = 0; x < 4; x++, index++) {
-                    BiomeType biomeType = biomes[index];
+        for (int cellY = 0, index = 0; cellY < 4; cellY++) {
+            for (int cellZ = 0; cellZ < 4; cellZ++) {
+                for (int cellX = 0; cellX < 4; cellX++, index++) {
+                    BiomeType biomeType = sectionBiomes[index];
                     if (biomeType == null) {
                         continue;
                     }
-                    Holder<Biome> biome = biomeRegistry.byId(WorldEditPlugin
-                            .getInstance()
-                            .getBukkitImplAdapter()
-                            .getInternalBiomeId(biomeType));
+                    Holder<Biome> biome = biomeRegistry.byId(adapter.getInternalBiomeId(biomeType));
                     if (biome == null) {
                         continue;
                     }
-                    biomePalettedContainer.set(x, y, z, biome);
+                    int minX = cellX << 2;
+                    int minY = cellY << 2;
+                    int minZ = cellZ << 2;
+                    for (int y = minY; y < minY + 4; y++) {
+                        for (int z = minZ; z < minZ + 4; z++) {
+                            for (int x = minX; x < minX + 4; x++) {
+                                // The container is a private copy until it is swapped into the section, so skip
+                                // the threading-detector lock
+                                container.getAndSetUnchecked(x, y, z, biome);
+                            }
+                        }
+                    }
                 }
             }
         }
-
-        return biomePalettedContainer;
     }
 
     public static void clearCounts(final LevelChunkSection section) throws IllegalAccessException {

@@ -1,6 +1,5 @@
 package com.sk89q.worldedit.bukkit.adapter.impl.fawe.v26_4;
 
-import com.fastasyncworldedit.bukkit.util.PaperSupport;
 import com.fastasyncworldedit.core.extent.processor.heightmap.HeightMapType;
 import com.fastasyncworldedit.core.nbt.FaweCompoundTag;
 import com.fastasyncworldedit.core.queue.IBlocks;
@@ -21,7 +20,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.chunk.PalettedContainerRO;
 import org.apache.logging.log4j.Logger;
 
@@ -189,27 +187,15 @@ public class PaperweightGetBlocks_Copy implements IChunkGet {
         if (biomes[layer] == null) {
             biomes[layer] = new Holder[64];
         }
-        if (biomeData instanceof PalettedContainer<Holder<Biome>> palettedContainer) {
-            if (PaperSupport.isPaper()) {
-                for (int i = 0; i < 64; i++) {
-                    biomes[layer][i] = palettedContainer.get(i); // Only public on paper
-                }
-            } else {
-                try {
-                    for (int i = 0; i < 64; i++) {
-                        biomes[layer][i] =
-                            (Holder<Biome>) PaperweightPlatformAdapter.PALETTED_CONTAINER_GET.invoke(palettedContainer, i);
-                    }
-                } catch (Throwable e) {
-                    throw new RuntimeException(e);
+        // 26.4 stores 16x16x16 biomes per section, but FAWE's biome changes (and the history built from them) are
+        // per 4x4x4 cell, read at each cell's minimum corner. Sample that corner so undo restores the value history
+        // compares against. Holding all 4096 entries would cost 64x the memory for positions history never reads.
+        for (int cellY = 0, index = 0; cellY < 4; cellY++) {
+            for (int cellZ = 0; cellZ < 4; cellZ++) {
+                for (int cellX = 0; cellX < 4; cellX++, index++) {
+                    biomes[layer][index] = biomeData.get(cellX << 2, cellY << 2, cellZ << 2);
                 }
             }
-        } else {
-            LOGGER.error(
-                    "Cannot correctly save biomes to history. Expected class type {} but got {}",
-                    PalettedContainer.class.getSimpleName(),
-                    biomeData.getClass().getSimpleName()
-            );
         }
     }
 
