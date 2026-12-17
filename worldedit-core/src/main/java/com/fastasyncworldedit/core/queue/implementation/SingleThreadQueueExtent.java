@@ -345,7 +345,7 @@ public class SingleThreadQueueExtent extends ExtentBatchProcessorHolder implemen
                 IQueueChunk toSubmit = chunks.removeFirst();
                 this.lastChunk.compareAndExchange(toSubmit, null);
                 final Future future = submitUnchecked(toSubmit);
-                if (future != null && !future.isDone()) {
+				if (future != null) {
                     pollSubmissions(targetSize, lowMem);
                     submissions.add(future);
                 }
@@ -486,7 +486,7 @@ public class SingleThreadQueueExtent extends ExtentBatchProcessorHolder implemen
                     IQueueChunk chunk = chunks.removeFirst();
                     this.lastChunk.compareAndExchange(chunk, null);
                     final Future future = submitUnchecked(chunk);
-                    if (future != null && !future.isDone()) {
+					if (future != null) {
                         pollSubmissions(Settings.settings().QUEUE.PARALLEL_THREADS, true);
                         submissions.add(future);
                     }
@@ -496,7 +496,7 @@ public class SingleThreadQueueExtent extends ExtentBatchProcessorHolder implemen
                     IQueueChunk chunk = chunks.removeFirst();
                     this.lastChunk.compareAndExchange(chunk, null);
                     final Future future = submitUnchecked(chunk);
-                    if (future != null && !future.isDone()) {
+					if (future != null) {
                         submissions.add(future);
                     }
                 }

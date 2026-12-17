@@ -38,7 +38,7 @@ public abstract class AbstractBukkitGetBlocks<ServerLevel, LevelChunk> extends C
     protected final int minHeight;
     protected final int maxHeight;
     protected boolean createCopy = false;
-    protected boolean forceLoadSections = true;
+	protected volatile boolean forceLoadSections = true;
     protected int copyKey = 0;
 
     protected AbstractBukkitGetBlocks(
@@ -65,12 +65,37 @@ public abstract class AbstractBukkitGetBlocks<ServerLevel, LevelChunk> extends C
             ServerLevel nmsWorld
     ) throws Exception;
 
+	protected boolean requiresMainThreadWrites() {
+		return false;
+	}
+
+	protected <T extends Future<T>> T internalCall(
+			IChunkSet set,
+			Runnable finalizer,
+			int copyKey,
+			LevelChunk nmsChunk,
+			ServerLevel nmsWorld,
+			boolean createCopy
+	) throws Exception {
+		return internalCall(set, finalizer, copyKey, nmsChunk, nmsWorld);
+	}
+
     @Override
     @SuppressWarnings({"rawtypes", "unchecked"})
     public synchronized <T extends Future<T>> T call(IQueueExtent<? extends IChunk> owner, IChunkSet set, Runnable finalizer) {
         if (!callLock.isHeldByCurrentThread()) {
             throw new IllegalStateException("Attempted to call chunk GET but chunk was not call-locked.");
         }
+		if (requiresMainThreadWrites()) {
+			final int key = copyKey;
+			final boolean copy = createCopy;
+			final Extent extent = FaweThreadUtil.getCurrentExtent();
+			CompletableFuture<LevelChunk> loading = ensureLoaded(serverLevel);
+			if (loading.isDone() && !loading.isCompletedExceptionally()) {
+				return dispatchWrite(set, finalizer, key, copy, loading.getNow(null), extent);
+			}
+			return (T) (Future<?>) loading.thenApply(chunk -> dispatchWrite(set, finalizer, key, copy, chunk, extent));
+		}
         forceLoadSections = false;
         final ServerLevel nmsWorld = serverLevel;
         CompletableFuture<LevelChunk> nmsChunkFuture = ensureLoaded(nmsWorld);
@@ -107,6 +132,46 @@ public abstract class AbstractBukkitGetBlocks<ServerLevel, LevelChunk> extends C
         // submitted above will still be added to the STQE submissions.
         return (T) (Future) CompletableFuture.completedFuture(null);
     }
+
+	@SuppressWarnings("unchecked")
+	private <T extends Future<T>> T dispatchWrite(
+			IChunkSet set,
+			Runnable finalizer,
+			int copyKey,
+			boolean createCopy,
+			LevelChunk chunk,
+			Extent extent
+	) {
+		if (chunk == null) {
+			return (T) (Future<?>) CompletableFuture.failedFuture(
+					new IllegalStateException("Could not load chunk at " + chunkX + "," + chunkZ)
+			);
+		}
+		Callable<T> write = () -> {
+			Extent previousExtent = FaweThreadUtil.getCurrentExtent();
+			boolean previousForceLoad = forceLoadSections;
+			FaweThreadUtil.setCurrentExtent(extent);
+			forceLoadSections = false;
+			try {
+				return internalCall(set, finalizer, copyKey, chunk, serverLevel, createCopy);
+			} finally {
+				forceLoadSections = previousForceLoad;
+				if (previousExtent == null) {
+					FaweThreadUtil.clearCurrentExtent();
+				} else {
+					FaweThreadUtil.setCurrentExtent(previousExtent);
+				}
+			}
+		};
+		try {
+			if (Fawe.isMainThread()) {
+				return write.call();
+			}
+			return (T) (Future<?>) Fawe.instance().getQueueHandler().sync(write);
+		} catch (Exception e) {
+			return (T) (Future<?>) CompletableFuture.failedFuture(e);
+		}
+	}
 
     private <T extends Future<T>> T tryWrappedInternalCall(
             IChunkSet set,
