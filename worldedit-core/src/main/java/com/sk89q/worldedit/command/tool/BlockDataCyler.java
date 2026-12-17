@@ -83,19 +83,19 @@ public class BlockDataCyler implements DoubleActionBlockTool {
 
             if (forward) {
                 block.getState(currentProperty);
-                int index = currentProperty.getValues().indexOf(block.getState(currentProperty));
-                index = (index + 1) % currentProperty.getValues().size();
+                int index = currentProperty.values().indexOf(block.getState(currentProperty));
+                index = (index + 1) % currentProperty.values().size();
                 @SuppressWarnings("unchecked")
                 Property<Object> objProp = (Property<Object>) currentProperty;
-                BaseBlock newBlock = block.with(objProp, currentProperty.getValues().get(index));
+                BaseBlock newBlock = block.with(objProp, currentProperty.values().get(index));
 
                 try (EditSession editSession = session.createEditSession(player, null)) {
                     try {
                         editSession.setBlock(blockPoint, newBlock);
                         player.print(Caption.of(
                                 "worldedit.tool.data-cycler.new-value",
-                                TextComponent.of(currentProperty.getName()),
-                                TextComponent.of(String.valueOf(currentProperty.getValues().get(index)))
+                                TextComponent.of(currentProperty.name()),
+                                TextComponent.of(String.valueOf(currentProperty.values().get(index)))
                         ));
                     } catch (MaxChangedBlocksException e) {
                         player.print(Caption.of("worldedit.tool.max-block-changes"));
@@ -109,7 +109,7 @@ public class BlockDataCyler implements DoubleActionBlockTool {
                 index = (index + 1) % properties.size();
                 currentProperty = properties.get(index);
                 selectedProperties.put(player.getUniqueId(), currentProperty);
-                player.print(Caption.of("worldedit.tool.data-cycler.cycling", TextComponent.of(currentProperty.getName())));
+                player.print(Caption.of("worldedit.tool.data-cycler.cycling", TextComponent.of(currentProperty.name())));
             }
         }
 
