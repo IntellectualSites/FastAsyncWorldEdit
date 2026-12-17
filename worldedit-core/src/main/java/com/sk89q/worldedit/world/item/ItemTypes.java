@@ -388,7 +388,8 @@ public final class ItemTypes {
     @Nullable
     public static final ItemType BRICKS = get("minecraft:bricks");
     @Nullable
-    public static final ItemType BROWN_BANNER = get("minecraft:brown_banner");
+    public static final ItemType BRITTLE_ICE = get("minecraft:brittle_ice");
+    @Nullable public static final ItemType BROWN_BANNER = get("minecraft:brown_banner");
     @Nullable
     public static final ItemType BROWN_BED = get("minecraft:brown_bed");
     @Nullable
@@ -470,6 +471,10 @@ public final class ItemTypes {
     public static final ItemType CAKE = get("minecraft:cake");
     @Nullable
     public static final ItemType CALCITE = get("minecraft:calcite");
+    @Nullable public static final ItemType CALCITE_PILLAR = get("minecraft:calcite_pillar");
+    @Nullable public static final ItemType CALCITE_SLAB = get("minecraft:calcite_slab");
+    @Nullable public static final ItemType CALCITE_STAIRS = get("minecraft:calcite_stairs");
+    @Nullable public static final ItemType CALCITE_WALL = get("minecraft:calcite_wall");
     @Nullable
     public static final ItemType CALIBRATED_SCULK_SENSOR = get("minecraft:calibrated_sculk_sensor");
     @Nullable
@@ -565,6 +570,7 @@ public final class ItemTypes {
     public static final ItemType CHISELED_DEEPSLATE = get("minecraft:chiseled_deepslate");
     @Nullable
     public static final ItemType CHISELED_NETHER_BRICKS = get("minecraft:chiseled_nether_bricks");
+    @Nullable public static final ItemType CHISELED_PACKED_ICE = get("minecraft:chiseled_packed_ice");
     @Nullable
     public static final ItemType CHISELED_POLISHED_BLACKSTONE = get("minecraft:chiseled_polished_blackstone");
     @Nullable
@@ -575,6 +581,7 @@ public final class ItemTypes {
     public static final ItemType CHISELED_RESIN_BRICKS = get("minecraft:chiseled_resin_bricks");
     @Nullable
     public static final ItemType CHISELED_SANDSTONE = get("minecraft:chiseled_sandstone");
+    @Nullable public static final ItemType CHISELED_SOULSHALE = get("minecraft:chiseled_soulshale");
     @Nullable
     public static final ItemType CHISELED_STONE_BRICKS = get("minecraft:chiseled_stone_bricks");
     @Nullable
@@ -1192,6 +1199,7 @@ public final class ItemTypes {
     public static final ItemType FROG_SPAWN_EGG = get("minecraft:frog_spawn_egg");
     @Nullable
     public static final ItemType FROGSPAWN = get("minecraft:frogspawn");
+    @Nullable public static final ItemType FROSTBITE_SPAWN_EGG = get("minecraft:frostbite_spawn_egg");
     @Nullable
     public static final ItemType FURNACE = get("minecraft:furnace");
     @Nullable
@@ -1421,6 +1429,9 @@ public final class ItemTypes {
     public static final ItemType HUSK_SPAWN_EGG = get("minecraft:husk_spawn_egg");
     @Nullable
     public static final ItemType ICE = get("minecraft:ice");
+    @Nullable public static final ItemType ICE_BALL = get("minecraft:ice_ball");
+    @Nullable public static final ItemType ICE_CRYSTAL = get("minecraft:ice_crystal");
+    @Nullable public static final ItemType ICICLE = get("minecraft:icicle");
     @Nullable
     public static final ItemType INFESTED_CHISELED_STONE_BRICKS = get("minecraft:infested_chiseled_stone_bricks");
     @Nullable
@@ -1871,6 +1882,7 @@ public final class ItemTypes {
     public static final ItemType MUSIC_DISC_CREATOR_MUSIC_BOX = get("minecraft:music_disc_creator_music_box");
     @Nullable
     public static final ItemType MUSIC_DISC_FAR = get("minecraft:music_disc_far");
+    @Nullable public static final ItemType MUSIC_DISC_FLURRY = get("minecraft:music_disc_flurry");
     @Nullable
     public static final ItemType MUSIC_DISC_LAVA_CHICKEN = get("minecraft:music_disc_lava_chicken");
     @Nullable
@@ -2095,6 +2107,10 @@ public final class ItemTypes {
     public static final ItemType OXIDIZED_LIGHTNING_ROD = get("minecraft:oxidized_lightning_rod");
     @Nullable
     public static final ItemType PACKED_ICE = get("minecraft:packed_ice");
+    @Nullable public static final ItemType PACKED_ICE_BRICK_SLAB = get("minecraft:packed_ice_brick_slab");
+    @Nullable public static final ItemType PACKED_ICE_BRICK_STAIRS = get("minecraft:packed_ice_brick_stairs");
+    @Nullable public static final ItemType PACKED_ICE_BRICK_WALL = get("minecraft:packed_ice_brick_wall");
+    @Nullable public static final ItemType PACKED_ICE_BRICKS = get("minecraft:packed_ice_bricks");
     @Nullable
     public static final ItemType PACKED_MUD = get("minecraft:packed_mud");
     @Nullable
@@ -2263,6 +2279,14 @@ public final class ItemTypes {
     public static final ItemType POLISHED_BLACKSTONE_STAIRS = get("minecraft:polished_blackstone_stairs");
     @Nullable
     public static final ItemType POLISHED_BLACKSTONE_WALL = get("minecraft:polished_blackstone_wall");
+    @Nullable public static final ItemType POLISHED_CALCITE = get("minecraft:polished_calcite");
+    @Nullable public static final ItemType POLISHED_CALCITE_BRICK_SLAB = get("minecraft:polished_calcite_brick_slab");
+    @Nullable public static final ItemType POLISHED_CALCITE_BRICK_STAIRS = get("minecraft:polished_calcite_brick_stairs");
+    @Nullable public static final ItemType POLISHED_CALCITE_BRICK_WALL = get("minecraft:polished_calcite_brick_wall");
+    @Nullable public static final ItemType POLISHED_CALCITE_BRICKS = get("minecraft:polished_calcite_bricks");
+    @Nullable public static final ItemType POLISHED_CALCITE_SLAB = get("minecraft:polished_calcite_slab");
+    @Nullable public static final ItemType POLISHED_CALCITE_STAIRS = get("minecraft:polished_calcite_stairs");
+    @Nullable public static final ItemType POLISHED_CALCITE_WALL = get("minecraft:polished_calcite_wall");
     @Nullable
     public static final ItemType POLISHED_CINNABAR = get("minecraft:polished_cinnabar");
     @Nullable
@@ -2728,6 +2752,10 @@ public static final ItemType POPLAR_BUTTON = get("minecraft:poplar_button");
     public static final ItemType SNOW = get("minecraft:snow");
     @Nullable
     public static final ItemType SNOW_BLOCK = get("minecraft:snow_block");
+    @Nullable public static final ItemType SNOW_BRICK_SLAB = get("minecraft:snow_brick_slab");
+    @Nullable public static final ItemType SNOW_BRICK_STAIRS = get("minecraft:snow_brick_stairs");
+    @Nullable public static final ItemType SNOW_BRICK_WALL = get("minecraft:snow_brick_wall");
+    @Nullable public static final ItemType SNOW_BRICKS = get("minecraft:snow_bricks");
     @Nullable
     public static final ItemType SNOW_GOLEM_SPAWN_EGG = get("minecraft:snow_golem_spawn_egg");
     @Nullable
