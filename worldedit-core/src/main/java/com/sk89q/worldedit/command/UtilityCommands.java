@@ -87,6 +87,7 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.text.DecimalFormat;
 import java.text.NumberFormat;
 import java.util.AbstractMap.SimpleEntry;
@@ -99,6 +100,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -924,8 +926,28 @@ public class UtilityCommands {
             boolean oldFirst,
             boolean newFirst
     ) {
+        return getFiles(dir, actor, args, formatName, playerFolder, oldFirst, newFirst, false);
+    }
+
+    /**
+     * Get the schematic files matching the given arguments.
+     *
+     * @param recursive if true, also search all subfolders of the listed folder(s) and return only files, not folders.
+     *                  Symbolic links are never followed and nothing outside {@code dir} is listed.
+     * @since TODO
+     */
+    public static List<File> getFiles(
+            File dir,
+            Actor actor,
+            List<String> args,
+            String formatName,
+            boolean playerFolder,
+            boolean oldFirst,
+            boolean newFirst,
+            boolean recursive
+    ) {
         List<File> fileList = new LinkedList<>();
-        getFiles(dir, actor, args, formatName, playerFolder, fileList::add);
+        getFiles(dir, actor, args, formatName, playerFolder, recursive, fileList::add);
 
         if (fileList.isEmpty()) {
             actor.print(Caption.of("fawe.worldedit.schematic.schematic.none"));
@@ -966,6 +988,25 @@ public class UtilityCommands {
             List<String> args,
             String formatName,
             boolean playerFolder,
+            Consumer<File> forEachFile
+    ) {
+        getFiles(dir, actor, args, formatName, playerFolder, false, forEachFile);
+    }
+
+    /**
+     * Pass the schematic files matching the given arguments to {@code forEachFile}.
+     *
+     * @param recursive if true, also search all subfolders of the listed folder(s) and pass only files, not folders.
+     *                  Symbolic links are never followed and nothing outside {@code dir} is listed.
+     * @since TODO
+     */
+    public static void getFiles(
+            File dir,
+            Actor actor,
+            List<String> args,
+            String formatName,
+            boolean playerFolder,
+            boolean recursive,
             Consumer<File> forEachFile
     ) {
         Consumer<File> rootFunction = forEachFile;
@@ -1071,7 +1112,13 @@ public class UtilityCommands {
                         };
                     }
                     //FAWE end
-                    allFiles(playerDir.listFiles(), false, forEachFile);
+                    if (recursive) {
+                        final boolean listOther = actor.hasPermission("worldedit.schematic.list.other");
+                        allFilesRecursive(dir, playerDir, f -> listOther || !isOtherPlayerFolder(f, actor.getUniqueId()),
+                                forEachFile);
+                    } else {
+                        allFiles(playerDir.listFiles(), false, forEachFile);
+                    }
                 }
             }
             if (listGlobal) {
@@ -1090,13 +1137,22 @@ public class UtilityCommands {
                     }
                 };
                 if (rel.exists()) {
-                    allFiles(rel.listFiles(), false, forEachFile);
+                    if (recursive) {
+                        // never descend into per-player folders
+                        allFilesRecursive(dir, rel, f -> !isUuid(f.getName()), forEachFile);
+                    } else {
+                        allFiles(rel.listFiles(), false, forEachFile);
+                    }
                 }
             }
         } else {
             File rel = MainUtil.resolveRelative(new File(dir, dirFilter));
             if (rel.exists()) {
-                allFiles(rel.listFiles(), false, forEachFile);
+                if (recursive) {
+                    allFilesRecursive(dir, rel, f -> true, forEachFile);
+                } else {
+                    allFiles(rel.listFiles(), false, forEachFile);
+                }
             }
         }
         if (!filters.isEmpty() && !toFilter.isEmpty()) {
@@ -1168,6 +1224,69 @@ public class UtilityCommands {
                     task.accept(f);
                 }
             } else {
+                task.accept(f);
+            }
+        }
+    }
+
+    private static boolean isUuid(String name) {
+        try {
+            UUID.fromString(name);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private static boolean isOtherPlayerFolder(File folder, UUID self) {
+        try {
+            return !UUID.fromString(folder.getName()).equals(self);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Pass every regular file below {@code start} (all subfolder levels) to {@code task}. Folders are not passed to
+     * {@code task}; a folder is only entered if {@code descend} accepts it. Symbolic links (files and folders) are
+     * skipped, and nothing is listed if {@code start} is not inside {@code root}.
+     *
+     * @param root    the schematics root folder; nothing outside it is listed
+     * @param start   the folder to search
+     * @param descend which subfolders to enter
+     * @param task    called for each file found
+     * @since TODO
+     */
+    public static void allFilesRecursive(File root, File start, Predicate<File> descend, Consumer<File> task) {
+        Path rootPath;
+        Path startPath;
+        try {
+            rootPath = root.toPath().toRealPath();
+            startPath = start.toPath().toRealPath();
+        } catch (IOException e) {
+            return;
+        }
+        if (!startPath.startsWith(rootPath)) {
+            return;
+        }
+        // walk the given path (not the real one) so that callers can relativize the results against root
+        allFilesRecursive(start, descend, task);
+    }
+
+    private static void allFilesRecursive(File folder, Predicate<File> descend, Consumer<File> task) {
+        File[] files = folder.listFiles();
+        if (files == null) {
+            return;
+        }
+        for (File f : files) {
+            if (Files.isSymbolicLink(f.toPath())) {
+                continue;
+            }
+            if (f.isDirectory()) {
+                if (descend.test(f)) {
+                    allFilesRecursive(f, descend, task);
+                }
+            } else if (f.isFile()) {
                 task.accept(f);
             }
         }
