@@ -386,7 +386,8 @@ public class ForwardExtentCopy implements Operation {
                                 position.y() + y,
                                 position.z() + z
                         );
-                        if (region.contains(bv)) {
+                        // Only clear the block if it is moved away, otherwise blocks that don't match the mask are removed
+                        if (region.contains(bv) && sourceMask.test(bv)) {
                             return sourceFunction.apply(bv);
                         }
                         return false;
