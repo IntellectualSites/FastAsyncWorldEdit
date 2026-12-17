@@ -4,6 +4,7 @@ import com.fastasyncworldedit.bukkit.adapter.AbstractBukkitGetBlocks;
 import com.fastasyncworldedit.bukkit.adapter.DelegateSemaphore;
 import com.fastasyncworldedit.bukkit.adapter.NativeEntityFunctionSet;
 import com.fastasyncworldedit.bukkit.util.PaperSupport;
+import com.fastasyncworldedit.core.Fawe;
 import com.fastasyncworldedit.core.FaweCache;
 import com.fastasyncworldedit.core.configuration.Settings;
 import com.fastasyncworldedit.core.extent.processor.heightmap.HeightMapType;
@@ -105,8 +106,12 @@ public class PaperweightGetBlocks extends AbstractBukkitGetBlocks<ServerLevel, L
     private final Registry<Biome> biomeRegistry;
     private final IdMap<Holder<Biome>> biomeHolderIdMap;
     private final Object sendLock = new Object();
-    private LevelChunk levelChunk;
-    private LevelChunkSection[] sections;
+	private final Object mutationLock = new Object();
+	private final Object chunkLoadLock = new Object();
+	private CompletableFuture<LevelChunk> pendingChunk;
+	private volatile LevelChunk levelChunk;
+	private volatile LevelChunkSection[] sections;
+	private LevelChunk sectionsChunk;
     private DataLayer[] blockLight;
     private DataLayer[] skyLight;
     private boolean lightUpdate = false;
@@ -334,448 +339,476 @@ public class PaperweightGetBlocks extends AbstractBukkitGetBlocks<ServerLevel, L
             LevelChunk nmsChunk,
             ServerLevel nmsWorld
     ) throws Exception {
-        PaperweightGetBlocks_Copy copy = createCopy ? new PaperweightGetBlocks_Copy(nmsChunk) : null;
-        if (createCopy) {
-            if (copies.containsKey(copyKey)) {
-                throw new IllegalStateException("Copy key already used.");
-            }
-            copies.put(copyKey, copy);
-        }
-        //TODO: optimise
-        List<BlockEntity> beacons = TaskManager.taskManager().sync(() -> {
-            // Remove existing tiles. Create a copy so that we can remove blocks
-            Map<BlockPos, BlockEntity> chunkTiles = new HashMap<>(nmsChunk.getBlockEntities());
-            List<BlockEntity> beaconEntities = null;
-            if (!chunkTiles.isEmpty()) {
-                for (Map.Entry<BlockPos, BlockEntity> entry : chunkTiles.entrySet()) {
-                    final BlockPos pos = entry.getKey();
-                    final int lx = pos.getX() & 15;
-                    final int ly = pos.getY();
-                    final int lz = pos.getZ() & 15;
-                    final int layer = ly >> 4;
-                    if (!set.hasSection(layer)) {
-                        continue;
-                    }
+		return internalCall(set, finalizer, copyKey, nmsChunk, nmsWorld, createCopy);
+	}
 
-                    int ordinal = set.getBlock(lx, ly, lz).getOrdinal();
-                    if (ordinal != BlockTypesCache.ReservedIDs.__RESERVED__) {
-                        BlockEntity tile = entry.getValue();
-                        if (PaperSupport.isPaper() && tile instanceof BeaconBlockEntity) {
-                            if (beaconEntities == null) {
-                                beaconEntities = new ArrayList<>();
-                            }
-                            beaconEntities.add(tile);
-                            PaperweightPlatformAdapter.removeBeacon(tile, nmsChunk);
-                            continue;
-                        }
-                        nmsChunk.removeBlockEntity(tile.getBlockPos());
-                        if (createCopy) {
-                            copy.storeTile(tile);
-                        }
-                    }
-                }
-            }
-            return beaconEntities;
-        });
-        final BiomeType[][] biomes = set.getBiomes();
+	@Override
+	protected boolean requiresMainThreadWrites() {
+		return true;
+	}
 
-        int bitMask = 0;
-        synchronized (nmsChunk) {
-            LevelChunkSection[] levelChunkSections = nmsChunk.getSections();
+	@Override
+	protected <T extends Future<T>> T internalCall(
+			IChunkSet set,
+			Runnable finalizer,
+			int copyKey,
+			LevelChunk nmsChunk,
+			ServerLevel nmsWorld,
+			boolean createCopy
+	) throws Exception {
+		boolean changedChunk = publishChunk(nmsChunk);
+		List<Runnable> syncTasks = new ArrayList<>();
+		Runnable callback;
+		synchronized (mutationLock) {
+			changedChunk |= publishChunk(nmsChunk);
+			if (changedChunk) {
+				sectionLock.writeLock().lock();
+				try {
+					sections = nmsChunk.getSections().clone();
+					sectionsChunk = nmsChunk;
+				} finally {
+					sectionLock.writeLock().unlock();
+				}
+				this.reset();
+			}
+			PaperweightGetBlocks_Copy copy = createCopy ? new PaperweightGetBlocks_Copy(nmsChunk) : null;
+			if (createCopy) {
+				if (copies.containsKey(copyKey)) {
+					throw new IllegalStateException("Copy key already used.");
+				}
+				copies.put(copyKey, copy);
+			}
+			//TODO: optimise
+			List<BlockEntity> beacons = TaskManager.taskManager().sync(() -> {
+				// Remove existing tiles. Create a copy so that we can remove blocks
+				Map<BlockPos, BlockEntity> chunkTiles = new HashMap<>(nmsChunk.getBlockEntities());
+				List<BlockEntity> beaconEntities = null;
+				if (!chunkTiles.isEmpty()) {
+					for (Map.Entry<BlockPos, BlockEntity> entry : chunkTiles.entrySet()) {
+						final BlockPos pos = entry.getKey();
+						final int lx = pos.getX() & 15;
+						final int ly = pos.getY();
+						final int lz = pos.getZ() & 15;
+						final int layer = ly >> 4;
+						if (!set.hasSection(layer)) {
+							continue;
+						}
 
-            for (int layerNo = getMinSectionPosition(); layerNo <= getMaxSectionPosition(); layerNo++) {
+						int ordinal = set.getBlock(lx, ly, lz).getOrdinal();
+						if (ordinal != BlockTypesCache.ReservedIDs.__RESERVED__) {
+							BlockEntity tile = entry.getValue();
+							if (PaperSupport.isPaper() && tile instanceof BeaconBlockEntity) {
+								if (beaconEntities == null) {
+									beaconEntities = new ArrayList<>();
+								}
+								beaconEntities.add(tile);
+								PaperweightPlatformAdapter.removeBeacon(tile, nmsChunk);
+								continue;
+							}
+							nmsChunk.removeBlockEntity(tile.getBlockPos());
+							if (createCopy) {
+								copy.storeTile(tile);
+							}
+						}
+					}
+				}
+				return beaconEntities;
+			});
+			final BiomeType[][] biomes = set.getBiomes();
 
-                int getSectionIndex = layerNo - getMinSectionPosition();
-                int setSectionIndex = layerNo - set.getMinSectionPosition();
+			int bitMask = 0;
+			synchronized (nmsChunk) {
+				LevelChunkSection[] levelChunkSections = nmsChunk.getSections();
 
-                if (!set.hasSection(layerNo)) {
-                    // No blocks, but might be biomes present. Handle this lazily.
-                    if (biomes == null) {
-                        continue;
-                    }
-                    if (layerNo < set.getMinSectionPosition() || layerNo > set.getMaxSectionPosition()) {
-                        continue;
-                    }
-                    if (biomes[setSectionIndex] != null) {
-                        synchronized (super.sectionLocks[getSectionIndex]) {
-                            LevelChunkSection existingSection = levelChunkSections[getSectionIndex];
-                            if (createCopy && existingSection != null) {
-                                copy.storeBiomes(getSectionIndex, existingSection.getBiomes());
-                            }
+				for (int layerNo = getMinSectionPosition(); layerNo <= getMaxSectionPosition(); layerNo++) {
 
-                            if (existingSection == null) {
-                                PalettedContainer<Holder<Biome>> biomeData = PaperweightPlatformAdapter.getBiomePalettedContainer(
-                                        biomes[setSectionIndex],
-                                        biomeHolderIdMap
-                                );
-                                LevelChunkSection newSection = PaperweightPlatformAdapter.newChunkSection(
-                                        layerNo,
-                                        new char[4096],
-                                        adapter,
-                                        serverLevel.registryAccess(),
-                                        serverLevel.palettedContainerFactory().blockStatesStrategy(),
-                                        biomeData
-                                );
-                                if (PaperweightPlatformAdapter.setSectionAtomic(
-                                        nmsWorld.getWorld().getName(),
-                                        chunkPos,
-                                        levelChunkSections,
-                                        null,
-                                        newSection,
-                                        getSectionIndex
-                                )) {
-                                    updateGet(nmsChunk, levelChunkSections, newSection, new char[4096], getSectionIndex);
-                                    continue;
-                                } else {
-                                    existingSection = levelChunkSections[getSectionIndex];
-                                    if (existingSection == null) {
-                                        LOGGER.error("Skipping invalid null section. chunk: {}, {} layer: {}", chunkX, chunkZ,
-                                                getSectionIndex
-                                        );
-                                        continue;
-                                    }
-                                }
-                            } else {
-                                PalettedContainer<Holder<Biome>> paletteBiomes = setBiomesToPalettedContainer(
-                                        biomes,
-                                        setSectionIndex,
-                                        existingSection.getBiomes()
-                                );
-                                if (paletteBiomes != null) {
-                                    PaperweightPlatformAdapter.setBiomesToChunkSection(existingSection, paletteBiomes);
-                                }
-                            }
-                        }
-                    }
-                    continue;
-                }
+					int getSectionIndex = layerNo - getMinSectionPosition();
+					int setSectionIndex = layerNo - set.getMinSectionPosition();
 
-                bitMask |= 1 << getSectionIndex;
+					if (!set.hasSection(layerNo)) {
+						// No blocks, but might be biomes present. Handle this lazily.
+						if (biomes == null) {
+							continue;
+						}
+						if (layerNo < set.getMinSectionPosition() || layerNo > set.getMaxSectionPosition()) {
+							continue;
+						}
+						if (biomes[setSectionIndex] != null) {
+							synchronized (super.sectionLocks[getSectionIndex]) {
+								LevelChunkSection existingSection = levelChunkSections[getSectionIndex];
+								if (createCopy && existingSection != null) {
+									copy.storeBiomes(getSectionIndex, existingSection.getBiomes());
+								}
 
-                // setArr is modified by PaperweightPlatformAdapter#newChunkSection. This is in order to write changes to
-                // this chunk GET when #updateGet is called. Future dords, please listen this time.
-                char[] tmp = set.load(layerNo);
-                char[] setArr = new char[tmp.length];
-                System.arraycopy(tmp, 0, setArr, 0, tmp.length);
+								if (existingSection == null) {
+									PalettedContainer<Holder<Biome>> biomeData = PaperweightPlatformAdapter.getBiomePalettedContainer(
+											biomes[setSectionIndex],
+											biomeHolderIdMap
+									);
+									LevelChunkSection newSection = PaperweightPlatformAdapter.newChunkSection(
+											layerNo,
+											new char[4096],
+											adapter,
+											serverLevel.registryAccess(),
+											serverLevel.palettedContainerFactory().blockStatesStrategy(),
+											biomeData
+									);
+									if (PaperweightPlatformAdapter.setSectionAtomic(
+											nmsWorld.getWorld().getName(),
+											chunkPos,
+											levelChunkSections,
+											null,
+											newSection,
+											getSectionIndex
+									)) {
+										updateGet(nmsChunk, levelChunkSections, newSection, new char[4096], getSectionIndex);
+										continue;
+									} else {
+										existingSection = levelChunkSections[getSectionIndex];
+										if (existingSection == null) {
+											LOGGER.error("Skipping invalid null section. chunk: {}, {} layer: {}", chunkX, chunkZ,
+													getSectionIndex
+											);
+											continue;
+										}
+									}
+								} else {
+									PalettedContainer<Holder<Biome>> paletteBiomes = setBiomesToPalettedContainer(
+											biomes,
+											setSectionIndex,
+											existingSection.getBiomes()
+									);
+									if (paletteBiomes != null) {
+										PaperweightPlatformAdapter.setBiomesToChunkSection(existingSection, paletteBiomes);
+									}
+								}
+							}
+						}
+						continue;
+					}
 
-                // synchronise on internal section to avoid circular locking with a continuing edit if the chunk was
-                // submitted to keep loaded internal chunks to queue target size.
-                synchronized (super.sectionLocks[getSectionIndex]) {
+					bitMask |= 1 << getSectionIndex;
 
-                    LevelChunkSection newSection;
-                    LevelChunkSection existingSection = levelChunkSections[getSectionIndex];
-                    // Don't attempt to tick section whilst we're editing
-                    if (existingSection != null) {
-                        PaperweightPlatformAdapter.clearCounts(existingSection);
-                    }
+					// setArr is modified by PaperweightPlatformAdapter#newChunkSection. This is in order to write changes to
+					// this chunk GET when #updateGet is called. Future dords, please listen this time.
+					char[] tmp = set.load(layerNo);
+					char[] setArr = new char[tmp.length];
+					System.arraycopy(tmp, 0, setArr, 0, tmp.length);
 
-                    if (createCopy) {
-                        char[] tmpLoad = load(layerNo);
-                        char[] copyArr = new char[4096];
-                        System.arraycopy(tmpLoad, 0, copyArr, 0, 4096);
-                        copy.storeSection(getSectionIndex, copyArr);
-                        if (biomes != null && existingSection != null) {
-                            copy.storeBiomes(getSectionIndex, existingSection.getBiomes());
-                        }
-                    }
+					// synchronise on internal section to avoid circular locking with a continuing edit if the chunk was
+					// submitted to keep loaded internal chunks to queue target size.
+					synchronized (super.sectionLocks[getSectionIndex]) {
 
-                    if (existingSection == null) {
+						LevelChunkSection newSection;
+						LevelChunkSection existingSection = levelChunkSections[getSectionIndex];
+						// Don't attempt to tick section whilst we're editing
+						if (existingSection != null) {
+							PaperweightPlatformAdapter.clearCounts(existingSection);
+						}
 
-                        PalettedContainer<Holder<Biome>> biomeData = biomes == null ?
-                                serverLevel.palettedContainerFactory().createForBiomes() :
-                                PaperweightPlatformAdapter.getBiomePalettedContainer(biomes[setSectionIndex], biomeHolderIdMap);
-                        newSection = PaperweightPlatformAdapter.newChunkSection(
-                                layerNo,
-                                setArr,
-                                adapter,
-                                serverLevel.registryAccess(),
-                                serverLevel.palettedContainerFactory().blockStatesStrategy(),
-                                biomeData
-                        );
-                        if (PaperweightPlatformAdapter.setSectionAtomic(
-                                nmsWorld.getWorld().getName(),
-                                chunkPos,
-                                levelChunkSections,
-                                null,
-                                newSection,
-                                getSectionIndex
-                        )) {
-                            updateGet(nmsChunk, levelChunkSections, newSection, setArr, getSectionIndex);
-                            continue;
-                        } else {
-                            existingSection = levelChunkSections[getSectionIndex];
-                            if (existingSection == null) {
-                                LOGGER.error("Skipping invalid null section. chunk: {}, {} layer: {}", chunkX, chunkZ,
-                                        getSectionIndex
-                                );
-                                continue;
-                            }
-                        }
-                    }
+						if (createCopy) {
+							char[] tmpLoad = load(layerNo);
+							char[] copyArr = new char[4096];
+							System.arraycopy(tmpLoad, 0, copyArr, 0, 4096);
+							copy.storeSection(getSectionIndex, copyArr);
+							if (biomes != null && existingSection != null) {
+								copy.storeBiomes(getSectionIndex, existingSection.getBiomes());
+							}
+						}
 
-                    //ensure that the server doesn't try to tick the chunksection while we're editing it. (Again)
-                    PaperweightPlatformAdapter.clearCounts(existingSection);
-                    DelegateSemaphore lock = PaperweightPlatformAdapter.applyLock(existingSection);
+						if (existingSection == null) {
 
-                    // Synchronize to prevent further acquisitions
-                    synchronized (lock) {
-                        lock.acquire(); // Wait until we have the lock
-                        lock.release();
-                        // Lock order: a section's lock (sectionLocks[i]) comes before sectionLock. Readers take them in
-                        // that order (CharBlocks EMPTY.get -> update -> getSections). reset() takes every section's lock,
-                        // so calling it while holding sectionLock deadlocks against a reader. Defer it until after unlock.
-                        boolean resetAll = false;
-                        try {
-                            sectionLock.writeLock().lock();
-                            if (this.getChunk() != nmsChunk) {
-                                this.levelChunk = nmsChunk;
-                                this.sections = null;
-                                resetAll = true;
-                            } else if (existingSection != getSections(false)[getSectionIndex]) {
-                                this.sections[getSectionIndex] = existingSection;
-                                resetAll = true;
-                            } else if (!Arrays.equals(
-                                    update(getSectionIndex, new char[4096], true),
-                                    load(layerNo)
-                            )) {
-                                // Safe under sectionLock: it only takes this section's lock, which we already hold.
-                                this.reset(layerNo);
-                        /*} else if (lock.isModified()) {
-                            this.reset(layerNo);*/
-                            }
-                        } finally {
-                            sectionLock.writeLock().unlock();
-                        }
-                        // Deferred from above: sectionLock is released, so taking every section's lock here is safe.
-                        // Still runs before newChunkSection(this::load, ...) reads the cache below.
-                        if (resetAll) {
-                            this.reset();
-                        }
+							PalettedContainer<Holder<Biome>> biomeData = biomes == null ?
+									serverLevel.palettedContainerFactory().createForBiomes() :
+									PaperweightPlatformAdapter.getBiomePalettedContainer(biomes[setSectionIndex], biomeHolderIdMap);
+							newSection = PaperweightPlatformAdapter.newChunkSection(
+									layerNo,
+									setArr,
+									adapter,
+									serverLevel.registryAccess(),
+									serverLevel.palettedContainerFactory().blockStatesStrategy(),
+									biomeData
+							);
+							if (PaperweightPlatformAdapter.setSectionAtomic(
+									nmsWorld.getWorld().getName(),
+									chunkPos,
+									levelChunkSections,
+									null,
+									newSection,
+									getSectionIndex
+							)) {
+								updateGet(nmsChunk, levelChunkSections, newSection, setArr, getSectionIndex);
+								continue;
+							} else {
+								existingSection = levelChunkSections[getSectionIndex];
+								if (existingSection == null) {
+									LOGGER.error("Skipping invalid null section. chunk: {}, {} layer: {}", chunkX, chunkZ,
+											getSectionIndex
+									);
+									continue;
+								}
+							}
+						}
 
-                        PalettedContainer<Holder<Biome>> biomeData = setBiomesToPalettedContainer(
-                                biomes,
-                                setSectionIndex,
-                                existingSection.getBiomes()
-                        );
+						//ensure that the server doesn't try to tick the chunksection while we're editing it. (Again)
+						PaperweightPlatformAdapter.clearCounts(existingSection);
+						DelegateSemaphore lock = PaperweightPlatformAdapter.applyLock(existingSection);
 
-                        newSection = PaperweightPlatformAdapter.newChunkSection(
-                                layerNo,
-                                this::load,
-                                setArr,
-                                adapter,
-                                serverLevel.registryAccess(),
-                                serverLevel.palettedContainerFactory().blockStatesStrategy(),
-                                biomeData != null ? biomeData : (PalettedContainer<Holder<Biome>>) existingSection.getBiomes()
-                        );
-                        if (!PaperweightPlatformAdapter.setSectionAtomic(
-                                nmsWorld.getWorld().getName(),
-                                chunkPos,
-                                levelChunkSections,
-                                existingSection,
-                                newSection,
-                                getSectionIndex
-                        )) {
-                            LOGGER.error("Skipping invalid null section. chunk: {}, {} layer: {}", chunkX, chunkZ,
-                                    getSectionIndex
-                            );
-                        } else {
-                            updateGet(nmsChunk, levelChunkSections, newSection, setArr, getSectionIndex);
-                        }
-                    }
-                }
-            }
+						// Synchronize to prevent further acquisitions
+						synchronized (lock) {
+							lock.acquire(); // Wait until we have the lock
+							lock.release();
+							boolean resetCache;
+							// Lock order: a section's lock (sectionLocks[i]) comes before sectionLock. Readers take them in
+							// that order (CharBlocks EMPTY.get -> update -> getSections). reset() takes every section's lock,
+							// so calling it while holding sectionLock deadlocks against a reader. Defer it until after unlock.
+							sectionLock.writeLock().lock();
+							try {
+								LevelChunkSection[] cachedSections = this.sections;
+								resetCache = sectionsChunk != nmsChunk || cachedSections == null
+										|| existingSection != cachedSections[getSectionIndex];
+								if (resetCache) {
+									this.sections = levelChunkSections.clone();
+									this.sectionsChunk = nmsChunk;
+								}
+							} finally {
+								sectionLock.writeLock().unlock();
+							}
+							if (resetCache) {
+								// Deferred from above: sectionLock is released, so taking every section's lock here is safe.
+								// Still runs before newChunkSection(this::load, ...) reads the cache below.
+								this.reset();
+							} else if (!Arrays.equals(
+										update(getSectionIndex, new char[4096], true),
+										load(layerNo)
+								)) {
+									this.reset(layerNo);
+							/*} else if (lock.isModified()) {
+								this.reset(layerNo);*/
+							}
 
-            Map<HeightMapType, int[]> heightMaps = set.getHeightMaps();
-            for (Map.Entry<HeightMapType, int[]> entry : heightMaps.entrySet()) {
-                PaperweightGetBlocks.this.setHeightmapToGet(entry.getKey(), entry.getValue());
-            }
-            PaperweightGetBlocks.this.setLightingToGet(
-                    set.getLight(),
-                    set.getMinSectionPosition(),
-                    set.getMaxSectionPosition()
-            );
-            PaperweightGetBlocks.this.setSkyLightingToGet(
-                    set.getSkyLight(),
-                    set.getMinSectionPosition(),
-                    set.getMaxSectionPosition()
-            );
+							PalettedContainer<Holder<Biome>> biomeData = setBiomesToPalettedContainer(
+									biomes,
+									setSectionIndex,
+									existingSection.getBiomes()
+							);
 
-            List<Runnable> syncTasks = new ArrayList<>();
+							newSection = PaperweightPlatformAdapter.newChunkSection(
+									layerNo,
+									this::load,
+									setArr,
+									adapter,
+									serverLevel.registryAccess(),
+									serverLevel.palettedContainerFactory().blockStatesStrategy(),
+									biomeData != null ? biomeData : (PalettedContainer<Holder<Biome>>) existingSection.getBiomes()
+							);
+							if (!PaperweightPlatformAdapter.setSectionAtomic(
+									nmsWorld.getWorld().getName(),
+									chunkPos,
+									levelChunkSections,
+									existingSection,
+									newSection,
+									getSectionIndex
+							)) {
+								LOGGER.error("Skipping invalid null section. chunk: {}, {} layer: {}", chunkX, chunkZ,
+										getSectionIndex
+								);
+							} else {
+								updateGet(nmsChunk, levelChunkSections, newSection, setArr, getSectionIndex);
+							}
+						}
+					}
+				}
 
-            int bx = chunkX << 4;
-            int bz = chunkZ << 4;
+				Map<HeightMapType, int[]> heightMaps = set.getHeightMaps();
+				for (Map.Entry<HeightMapType, int[]> entry : heightMaps.entrySet()) {
+					PaperweightGetBlocks.this.setHeightmapToGet(entry.getKey(), entry.getValue());
+				}
+				PaperweightGetBlocks.this.setLightingToGet(
+						set.getLight(),
+						set.getMinSectionPosition(),
+						set.getMaxSectionPosition()
+				);
+				PaperweightGetBlocks.this.setSkyLightingToGet(
+						set.getSkyLight(),
+						set.getMinSectionPosition(),
+						set.getMaxSectionPosition()
+				);
 
-            // Call beacon deactivate events here synchronously
-            // list will be null on spigot, so this is an implicit isPaper check
-            if (beacons != null && !beacons.isEmpty()) {
-                final List<BlockEntity> finalBeacons = beacons;
+				int bx = chunkX << 4;
+				int bz = chunkZ << 4;
 
-                syncTasks.add(() -> {
-                    for (BlockEntity beacon : finalBeacons) {
-                        BeaconBlockEntity.playSound(beacon.getLevel(), beacon.getBlockPos(), SoundEvents.BEACON_DEACTIVATE);
-                        new BeaconDeactivatedEvent(CraftBlock.at(beacon.getLevel(), beacon.getBlockPos())).callEvent();
-                    }
-                });
-            }
+				// Call beacon deactivate events here synchronously
+				// list will be null on spigot, so this is an implicit isPaper check
+				if (beacons != null && !beacons.isEmpty()) {
+					final List<BlockEntity> finalBeacons = beacons;
 
-            Set<UUID> entityRemoves = set.getEntityRemoves();
-            if (entityRemoves != null && !entityRemoves.isEmpty()) {
+					syncTasks.add(() -> {
+						for (BlockEntity beacon : finalBeacons) {
+							BeaconBlockEntity.playSound(beacon.getLevel(), beacon.getBlockPos(), SoundEvents.BEACON_DEACTIVATE);
+							new BeaconDeactivatedEvent(CraftBlock.at(beacon.getLevel(), beacon.getBlockPos())).callEvent();
+						}
+					});
+				}
 
-                syncTasks.add(() -> {
-                    Set<UUID> entitiesRemoved = new HashSet<>();
-                    final List<Entity> entities = PaperweightPlatformAdapter.getEntities(nmsChunk);
+				Set<UUID> entityRemoves = set.getEntityRemoves();
+				if (entityRemoves != null && !entityRemoves.isEmpty()) {
 
-                    for (Entity entity : entities) {
-                        UUID uuid = entity.getUUID();
-                        if (entityRemoves.contains(uuid)) {
-                            if (createCopy) {
-                                copy.storeEntity(entity);
-                            }
-                            removeEntity(entity);
-                            entitiesRemoved.add(uuid);
-                            entityRemoves.remove(uuid);
-                        }
-                    }
-                    if (Settings.settings().EXPERIMENTAL.REMOVE_ENTITY_FROM_WORLD_ON_CHUNK_FAIL) {
-                        for (UUID uuid : entityRemoves) {
-                            Entity entity = nmsWorld.getEntities().get(uuid);
-                            if (entity != null) {
-                                removeEntity(entity);
-                            }
-                        }
-                    }
-                    // Only save entities that were actually removed to history
-                    set.getEntityRemoves().clear();
-                    set.getEntityRemoves().addAll(entitiesRemoved);
-                });
-            }
+					syncTasks.add(() -> {
+						Set<UUID> entitiesRemoved = new HashSet<>();
+						final List<Entity> entities = PaperweightPlatformAdapter.getEntities(nmsChunk);
 
-            Collection<FaweCompoundTag> entities = set.entities();
-            if (entities != null && !entities.isEmpty()) {
+						for (Entity entity : entities) {
+							UUID uuid = entity.getUUID();
+							if (entityRemoves.contains(uuid)) {
+								if (createCopy) {
+									copy.storeEntity(entity);
+								}
+								removeEntity(entity);
+								entitiesRemoved.add(uuid);
+								entityRemoves.remove(uuid);
+							}
+						}
+						if (Settings.settings().EXPERIMENTAL.REMOVE_ENTITY_FROM_WORLD_ON_CHUNK_FAIL) {
+							for (UUID uuid : entityRemoves) {
+								Entity entity = nmsWorld.getEntities().get(uuid);
+								if (entity != null) {
+									removeEntity(entity);
+								}
+							}
+						}
+						// Only save entities that were actually removed to history
+						set.getEntityRemoves().clear();
+						set.getEntityRemoves().addAll(entitiesRemoved);
+					});
+				}
 
-                syncTasks.add(() -> {
-                    Iterator<FaweCompoundTag> iterator = entities.iterator();
-                    while (iterator.hasNext()) {
-                        final FaweCompoundTag nativeTag = iterator.next();
-                        final LinCompoundTag linTag = nativeTag.linTag();
-                        final LinStringTag idTag = linTag.findTag("Id", LinTagType.stringTag());
-                        final LinListTag<LinDoubleTag> posTag = linTag.findListTag("Pos", LinTagType.doubleTag());
-                        final LinListTag<LinFloatTag> rotTag = linTag.findListTag("Rotation", LinTagType.floatTag());
-                        if (idTag == null || posTag == null || rotTag == null) {
-                            LOGGER.error("Unknown entity tag: {}", nativeTag);
-                            continue;
-                        }
-                        final double x = posTag.get(0).valueAsDouble();
-                        final double y = posTag.get(1).valueAsDouble();
-                        final double z = posTag.get(2).valueAsDouble();
-                        final float yaw = rotTag.get(0).valueAsFloat();
-                        final float pitch = rotTag.get(1).valueAsFloat();
-                        final String id = idTag.value();
+				Collection<FaweCompoundTag> entities = set.entities();
+				if (entities != null && !entities.isEmpty()) {
 
-                        EntityType<?> type = EntityType.byString(id).orElse(null);
-                        if (type != null) {
-                            Entity entity = type.create(nmsWorld, EntitySpawnReason.COMMAND);
-                            if (entity != null) {
-                                final LinCompoundTag.Builder toLoadComponentBuilder = linTag.toBuilder();
-                                for (final String name : Constants.NO_COPY_ENTITY_NBT_FIELDS) {
-                                    toLoadComponentBuilder.remove(name);
-                                }
-                                ValueInput input = createInput(toLoadComponentBuilder.build());
-                                entity.load(input);
-                                entity.absSnapTo(x, y, z, yaw, pitch);
-                                entity.setUUID(NbtUtils.uuid(nativeTag));
-                                Runnable onError = () -> LOGGER.warn(
-                                        "Error creating entity of type `{}` in world `{}` at location `{},{},{}`",
-                                        id,
-                                        nmsWorld.getWorld().getName(),
-                                        x,
-                                        y,
-                                        z
-                                );
-                                if (!set.getSideEffectSet().shouldApply(SideEffect.ENTITY_EVENTS)) {
-                                    entity.spawnReason = CreatureSpawnEvent.SpawnReason.CUSTOM;
-                                    entity.generation = false;
-                                    if (PaperSupport.isPaper()) {
-                                        if (!nmsWorld.moonrise$getEntityLookup().addNewEntity(entity, false)) {
-                                            onError.run();
-                                        }
-                                        continue;
-                                    }
-                                    // Not paper
-                                    try {
-                                        PaperweightPlatformAdapter.getEntitySectionManager(nmsWorld).addNewEntity(entity);
-                                        continue;
-                                    } catch (IllegalAccessException e) {
-                                        // Fallback
-                                        LOGGER.warn("Error bypassing entity events on spawn on Spigot", e);
-                                    }
-                                }
-                                if (!nmsWorld.addFreshEntity(entity, CreatureSpawnEvent.SpawnReason.CUSTOM)) {
-                                    onError.run();
-                                    // Unsuccessful create should not be saved to history
-                                    iterator.remove();
-                                }
-                            }
-                        }
-                    }
-                });
-            }
+					syncTasks.add(() -> {
+						Iterator<FaweCompoundTag> iterator = entities.iterator();
+						while (iterator.hasNext()) {
+							final FaweCompoundTag nativeTag = iterator.next();
+							final LinCompoundTag linTag = nativeTag.linTag();
+							final LinStringTag idTag = linTag.findTag("Id", LinTagType.stringTag());
+							final LinListTag<LinDoubleTag> posTag = linTag.findListTag("Pos", LinTagType.doubleTag());
+							final LinListTag<LinFloatTag> rotTag = linTag.findListTag("Rotation", LinTagType.floatTag());
+							if (idTag == null || posTag == null || rotTag == null) {
+								LOGGER.error("Unknown entity tag: {}", nativeTag);
+								continue;
+							}
+							final double x = posTag.get(0).valueAsDouble();
+							final double y = posTag.get(1).valueAsDouble();
+							final double z = posTag.get(2).valueAsDouble();
+							final float yaw = rotTag.get(0).valueAsFloat();
+							final float pitch = rotTag.get(1).valueAsFloat();
+							final String id = idTag.value();
 
-            // set tiles
-            Map<BlockVector3, FaweCompoundTag> tiles = set.tiles();
-            if (tiles != null && !tiles.isEmpty()) {
+							EntityType<?> type = EntityType.byString(id).orElse(null);
+							if (type != null) {
+								Entity entity = type.create(nmsWorld, EntitySpawnReason.COMMAND);
+								if (entity != null) {
+									final LinCompoundTag.Builder toLoadComponentBuilder = linTag.toBuilder();
+									for (final String name : Constants.NO_COPY_ENTITY_NBT_FIELDS) {
+										toLoadComponentBuilder.remove(name);
+									}
+									ValueInput input = createInput(toLoadComponentBuilder.build());
+									entity.load(input);
+									entity.absSnapTo(x, y, z, yaw, pitch);
+									entity.setUUID(NbtUtils.uuid(nativeTag));
+									Runnable onError = () -> LOGGER.warn(
+											"Error creating entity of type `{}` in world `{}` at location `{},{},{}`",
+											id,
+											nmsWorld.getWorld().getName(),
+											x,
+											y,
+											z
+									);
+									if (!set.getSideEffectSet().shouldApply(SideEffect.ENTITY_EVENTS)) {
+										entity.spawnReason = CreatureSpawnEvent.SpawnReason.CUSTOM;
+										entity.generation = false;
+										if (PaperSupport.isPaper()) {
+											if (!nmsWorld.moonrise$getEntityLookup().addNewEntity(entity, false)) {
+												onError.run();
+											}
+											continue;
+										}
+										// Not paper
+										try {
+											PaperweightPlatformAdapter.getEntitySectionManager(nmsWorld).addNewEntity(entity);
+											continue;
+										} catch (IllegalAccessException e) {
+											// Fallback
+											LOGGER.warn("Error bypassing entity events on spawn on Spigot", e);
+										}
+									}
+									if (!nmsWorld.addFreshEntity(entity, CreatureSpawnEvent.SpawnReason.CUSTOM)) {
+										onError.run();
+										// Unsuccessful create should not be saved to history
+										iterator.remove();
+									}
+								}
+							}
+						}
+					});
+				}
 
-                syncTasks.add(() -> {
-                    for (final Map.Entry<BlockVector3, FaweCompoundTag> entry : tiles.entrySet()) {
-                        final FaweCompoundTag nativeTag = entry.getValue();
-                        final BlockVector3 blockHash = entry.getKey();
-                        final int x = blockHash.x() + bx;
-                        final int y = blockHash.y();
-                        final int z = blockHash.z() + bz;
-                        final BlockPos pos = new BlockPos(x, y, z);
+				// set tiles
+				Map<BlockVector3, FaweCompoundTag> tiles = set.tiles();
+				if (tiles != null && !tiles.isEmpty()) {
 
-                        synchronized (nmsWorld) {
-                            BlockEntity tileEntity = nmsWorld.getBlockEntity(pos);
-                            if (tileEntity == null || tileEntity.isRemoved()) {
-                                nmsWorld.removeBlockEntity(pos);
-                                tileEntity = nmsWorld.getBlockEntity(pos);
-                            }
-                            if (tileEntity != null) {
-                                ValueInput input = createInput(nativeTag.linTag().toBuilder()
-                                        .putInt("x", x).putInt("y", y).putInt("z", z)
-                                        .build()
-                                );
-                                tileEntity.loadWithComponents(input);
-                            }
-                        }
-                    }
-                });
-            }
+					syncTasks.add(() -> {
+						for (final Map.Entry<BlockVector3, FaweCompoundTag> entry : tiles.entrySet()) {
+							final FaweCompoundTag nativeTag = entry.getValue();
+							final BlockVector3 blockHash = entry.getKey();
+							final int x = blockHash.x() + bx;
+							final int y = blockHash.y();
+							final int z = blockHash.z() + bz;
+							final BlockPos pos = new BlockPos(x, y, z);
 
-            Runnable callback;
-            if (bitMask == 0 && biomes == null && !lightUpdate) {
-                callback = null;
-            } else {
-                int finalMask = bitMask != 0 ? bitMask : lightUpdate ? set.getBitMask() : 0;
-                syncTasks.add(() -> {
-                    // Set Modified
-                    nmsChunk.setLightCorrect(true);
-                    nmsChunk.mustNotSave = false;
-                });
-                callback = () -> {
-                    // send to player
-                    if (!set
-                            .getSideEffectSet()
-                            .shouldApply(SideEffect.LIGHTING) || !Settings.settings().LIGHTING.DELAY_PACKET_SENDING || finalMask == 0 && biomes != null) {
-                        this.send();
-                    }
-                    if (finalizer != null) {
-                        finalizer.run();
-                    }
-                };
-            }
-            return handleCallFinalizer(syncTasks, callback, finalizer);
-        }
+							synchronized (nmsWorld) {
+								BlockEntity tileEntity = nmsWorld.getBlockEntity(pos);
+								if (tileEntity == null || tileEntity.isRemoved()) {
+									nmsWorld.removeBlockEntity(pos);
+									tileEntity = nmsWorld.getBlockEntity(pos);
+								}
+								if (tileEntity != null) {
+									ValueInput input = createInput(nativeTag.linTag().toBuilder()
+											.putInt("x", x).putInt("y", y).putInt("z", z)
+											.build()
+									);
+									tileEntity.loadWithComponents(input);
+								}
+							}
+						}
+					});
+				}
+
+				if (bitMask == 0 && biomes == null && !lightUpdate) {
+					callback = null;
+				} else {
+					int finalMask = bitMask != 0 ? bitMask : lightUpdate ? set.getBitMask() : 0;
+					syncTasks.add(() -> {
+						// Set Modified
+						nmsChunk.setLightCorrect(true);
+						nmsChunk.mustNotSave = false;
+					});
+					callback = () -> {
+						// send to player
+						if (!set
+								.getSideEffectSet()
+								.shouldApply(SideEffect.LIGHTING) || !Settings.settings().LIGHTING.DELAY_PACKET_SENDING || finalMask == 0 && biomes != null) {
+							this.send();
+						}
+						if (finalizer != null) {
+							finalizer.run();
+						}
+					};
+				}
+			}
+		}
+		return handleCallFinalizer(syncTasks, callback, finalizer);
     }
 
     private void updateGet(
@@ -785,32 +818,27 @@ public class PaperweightGetBlocks extends AbstractBukkitGetBlocks<ServerLevel, L
             char[] arr,
             int layer
     ) {
-        // reset() takes every section's lock, and a section's lock must come before sectionLock (see internalCall).
-        // Defer it until sectionLock is released to avoid deadlocking against a reader.
-        boolean resetAll = false;
-        try {
-            sectionLock.writeLock().lock();
-            if (this.getChunk() != nmsChunk) {
-                this.levelChunk = nmsChunk;
-                this.sections = new LevelChunkSection[chunkSections.length];
-                System.arraycopy(chunkSections, 0, this.sections, 0, chunkSections.length);
-                resetAll = true;
-            }
-            if (this.sections == null) {
-                this.sections = new LevelChunkSection[chunkSections.length];
-                System.arraycopy(chunkSections, 0, this.sections, 0, chunkSections.length);
-            }
-            if (this.sections[layer] != section) {
+		boolean resetCache;
+		// reset() takes every section's lock, and a section's lock must come before sectionLock (see internalCall).
+		// Defer it until sectionLock is released to avoid deadlocking against a reader.
+		sectionLock.writeLock().lock();
+		try {
+			resetCache = sectionsChunk != nmsChunk;
+			LevelChunkSection[] updatedSections = this.sections == null || resetCache
+					? chunkSections.clone() : this.sections.clone();
+			if (updatedSections[layer] != section) {
                 // Not sure why it's funky, but it's what I did in commit fda7d00747abe97d7891b80ed8bb88d97e1c70d1 and I don't want to touch it >dords
-                this.sections[layer] = new LevelChunkSection[]{section}.clone()[0];
+				updatedSections[layer] = new LevelChunkSection[]{section}.clone()[0];
             }
+			this.sections = updatedSections;
+			this.sectionsChunk = nmsChunk;
         } finally {
             sectionLock.writeLock().unlock();
         }
-        // Deferred reset (see above). Must run before blocks[layer] is set, or it would clear the new array.
-        if (resetAll) {
-            this.reset();
-        }
+		if (resetCache) {
+			// Deferred reset (see above). Must run before blocks[layer] is set, or it would clear the new array.
+			this.reset();
+		}
         this.blocks[layer] = arr;
     }
 
@@ -909,46 +937,105 @@ public class PaperweightGetBlocks extends AbstractBukkitGetBlocks<ServerLevel, L
     }
 
     public LevelChunkSection[] getSections(boolean force) {
-        force &= forceLoadSections;
-        LevelChunkSection[] tmp = sections;
-        if (tmp == null || force) {
-            try {
-                sectionLock.writeLock().lock();
-                tmp = sections;
-                if (tmp == null || force) {
-                    LevelChunkSection[] chunkSections = getChunk().getSections();
-                    tmp = new LevelChunkSection[chunkSections.length];
-                    System.arraycopy(chunkSections, 0, tmp, 0, chunkSections.length);
-                    sections = tmp;
-                }
-            } finally {
-                sectionLock.writeLock().unlock();
-            }
-        }
-        return tmp;
+		force &= forceLoadSections;
+		while (true) {
+			LevelChunk chunk = getChunk();
+			sectionLock.writeLock().lock();
+			try {
+				if (levelChunk != chunk) {
+					continue;
+				}
+				LevelChunkSection[] cachedSections = sections;
+				if (cachedSections == null || sectionsChunk != chunk || force) {
+					cachedSections = chunk.getSections().clone();
+					sections = cachedSections;
+					sectionsChunk = chunk;
+				}
+				return cachedSections;
+			} finally {
+				sectionLock.writeLock().unlock();
+			}
+		}
     }
 
     public LevelChunk getChunk() {
-        LevelChunk levelChunk = this.levelChunk;
-        if (levelChunk == null) {
-            synchronized (this) {
-                levelChunk = this.levelChunk;
-                if (levelChunk == null) {
-                    try {
-                        this.levelChunk = levelChunk = ensureLoaded(this.serverLevel).get();
-                    } catch (InterruptedException | ExecutionException e) {
-                        LOGGER.error("Could not get chunk at {},{}", chunkX, chunkZ, e);
-                        throw new FaweException(
-                                TextComponent.of("Could not get chunk at " + chunkX + "," + chunkZ + ": " + e.getMessage()),
-                                FaweException.Type.OTHER,
-                                false
-                        );
-                    }
-                }
-            }
-        }
-        return levelChunk;
+		LevelChunk chunk = levelChunk;
+		if (chunk != null) {
+			return chunk;
+		}
+		if (Fawe.isMainThread()) {
+			chunk = ensureLoaded(serverLevel).join();
+			publishChunk(chunk);
+			return chunk;
+		}
+		CompletableFuture<LevelChunk> future;
+		boolean startLoad = false;
+		synchronized (chunkLoadLock) {
+			chunk = levelChunk;
+			if (chunk != null) {
+				return chunk;
+			}
+			if (pendingChunk == null) {
+				pendingChunk = new CompletableFuture<>();
+				startLoad = true;
+			}
+			future = pendingChunk;
+		}
+		if (startLoad) {
+			try {
+				ensureLoaded(serverLevel).whenComplete((loadedChunk, error) -> completeChunkLoad(future, loadedChunk, error));
+			} catch (Throwable error) {
+				completeChunkLoad(future, null, error);
+			}
+		}
+		try {
+			return future.get();
+		} catch (InterruptedException | ExecutionException e) {
+			if (e instanceof InterruptedException) {
+				Thread.currentThread().interrupt();
+			}
+			LOGGER.error("Could not get chunk at {},{}", chunkX, chunkZ, e);
+			throw new FaweException(
+					TextComponent.of("Could not get chunk at " + chunkX + "," + chunkZ + ": " + e.getMessage()),
+					FaweException.Type.OTHER,
+					false
+			);
+		}
     }
+
+	private void completeChunkLoad(CompletableFuture<LevelChunk> future, LevelChunk chunk, Throwable error) {
+		synchronized (chunkLoadLock) {
+			if (pendingChunk != future) {
+				return;
+			}
+			pendingChunk = null;
+			if (error == null && chunk != null) {
+				levelChunk = chunk;
+			}
+		}
+		if (error != null) {
+			future.completeExceptionally(error);
+		} else if (chunk == null) {
+			future.completeExceptionally(new IllegalStateException("Loaded chunk is null"));
+		} else {
+			future.complete(chunk);
+		}
+	}
+
+	private boolean publishChunk(LevelChunk chunk) {
+		CompletableFuture<LevelChunk> future;
+		boolean changed;
+		synchronized (chunkLoadLock) {
+			changed = levelChunk != chunk;
+			levelChunk = chunk;
+			future = pendingChunk;
+			pendingChunk = null;
+		}
+		if (future != null) {
+			future.complete(chunk);
+		}
+		return changed;
+	}
 
     private void fillLightNibble(char[][] light, LightLayer lightLayer, int minSectionPosition, int maxSectionPosition) {
         for (int Y = 0; Y <= maxSectionPosition - minSectionPosition; Y++) {
@@ -1029,61 +1116,74 @@ public class PaperweightGetBlocks extends AbstractBukkitGetBlocks<ServerLevel, L
     @Override
     @SuppressWarnings("unchecked")
     public boolean trim(boolean aggressive) {
-        synchronized (this) {
-            if (sections == null && (!aggressive || levelChunk == null)) {
-                skyLight = new DataLayer[getSectionCount()];
-                blockLight = new DataLayer[getSectionCount()];
-                return !aggressive || super.trim(true);
-            }
-        }
-        if (aggressive) {
-            sectionLock.writeLock().lock();
-            try {
-                synchronized (this) {
-                    skyLight = new DataLayer[getSectionCount()];
-                    blockLight = new DataLayer[getSectionCount()];
-                    sections = null;
-                    levelChunk = null;
-                }
-            } finally {
-                sectionLock.writeLock().unlock();
-            }
-            // super.trim(true) takes every section's lock, and a section's lock must come before sectionLock (see
-            // internalCall). Run it after sectionLock is released to avoid deadlocking against a reader.
-            return super.trim(true);
-        }
-        synchronized (this) {
-            for (int i = getMinSectionPosition(); i <= getMaxSectionPosition(); i++) {
-                int layer = i - getMinSectionPosition();
-                if (!hasSection(i) || super.blocks[layer] == null) {
-                    continue;
-                }
-                LevelChunkSection existing = getSections(true)[layer];
-                try {
-                    final PalettedContainer<BlockState> blocksExisting = existing.getStates();
+		synchronized (mutationLock) {
+			return trimCache(aggressive);
+		}
+	}
 
-                    final Object dataObject = PaperweightPlatformAdapter.fieldData.get(blocksExisting);
-                    final Palette<BlockState> palette = (Palette<BlockState>) PaperweightPlatformAdapter.fieldPalette.get(
-                            dataObject);
-                    int paletteSize;
+	@SuppressWarnings("unchecked")
+	private boolean trimCache(boolean aggressive) {
+		boolean emptyCache;
+		sectionLock.writeLock().lock();
+		try {
+			emptyCache = sections == null && (!aggressive || levelChunk == null);
+			if (emptyCache || aggressive) {
+				skyLight = new DataLayer[getSectionCount()];
+				blockLight = new DataLayer[getSectionCount()];
+			}
+		} finally {
+			sectionLock.writeLock().unlock();
+		}
+		if (emptyCache) {
+			return !aggressive || super.trim(true);
+		}
+		if (aggressive) {
+			// super.trim(true) takes every section's lock, and a section's lock must come before sectionLock (see
+			// internalCall). Run it after sectionLock is released to avoid deadlocking against a reader.
+			boolean trimmed = super.trim(true);
+			sectionLock.writeLock().lock();
+			try {
+				sections = null;
+				sectionsChunk = null;
+				synchronized (chunkLoadLock) {
+					levelChunk = null;
+				}
+			} finally {
+				sectionLock.writeLock().unlock();
+			}
+			return trimmed;
+		}
+		LevelChunkSection[] cachedSections = getSections(true);
+		for (int i = getMinSectionPosition(); i <= getMaxSectionPosition(); i++) {
+			int layer = i - getMinSectionPosition();
+			if (cachedSections[layer] == null || super.blocks[layer] == null) {
+				continue;
+			}
+			LevelChunkSection existing = cachedSections[layer];
+			try {
+				final PalettedContainer<BlockState> blocksExisting = existing.getStates();
 
-                    if (!(palette instanceof GlobalPalette)) {
-                        paletteSize = palette.getSize();
-                    } else {
-                        super.trim(false, i);
-                        continue;
-                    }
-                    if (paletteSize == 1) {
-                        //If the cached palette size is 1 then no blocks can have been changed i.e. do not need to update these chunks.
-                        continue;
-                    }
-                    super.trim(false, i);
-                } catch (IllegalAccessException ignored) {
-                    super.trim(false, i);
-                }
-            }
-            return true;
-        }
+				final Object dataObject = PaperweightPlatformAdapter.fieldData.get(blocksExisting);
+				final Palette<BlockState> palette = (Palette<BlockState>) PaperweightPlatformAdapter.fieldPalette.get(
+						dataObject);
+				int paletteSize;
+
+				if (!(palette instanceof GlobalPalette)) {
+					paletteSize = palette.getSize();
+				} else {
+					super.trim(false, i);
+					continue;
+				}
+				if (paletteSize == 1) {
+					//If the cached palette size is 1 then no blocks can have been changed i.e. do not need to update these chunks.
+					continue;
+				}
+				super.trim(false, i);
+			} catch (IllegalAccessException ignored) {
+				super.trim(false, i);
+			}
+		}
+		return true;
     }
 
 }
