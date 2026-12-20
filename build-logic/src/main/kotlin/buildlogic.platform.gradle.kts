@@ -53,7 +53,16 @@ tasks.named<Jar>("jar") {
     if (includeClasspath) {
         attributes["Class-Path"] = listOf("truezip", "truevfs", "js")
                 .map { "$it.jar" }
-                .flatMap { listOf(it, "WorldEdit/$it", "../$it", "../WorldEdit/$it") }
+                .flatMap {
+                    listOf(
+                            it,
+                            "WorldEdit/$it",
+                            "FastAsyncWorldEdit/$it",
+                            "../$it",
+                            "../WorldEdit/$it",
+                            "../FastAsyncWorldEdit/$it"
+                    )
+                }
                 .joinToString(separator = " ")
     }
     attributes.putAll(extraAttributes)
