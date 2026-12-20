@@ -18,6 +18,6 @@ jobs:
     steps:
       - name: Generate GitHub Release Draft
         id: release-drafter
-        uses: release-drafter/release-drafter@v7
+        uses: release-drafter/release-drafter@v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
