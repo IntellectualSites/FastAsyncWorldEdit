@@ -713,11 +713,12 @@ public final class PaperweightFaweAdapter extends FaweAdapter<net.minecraft.nbt.
             return false;
         }
 
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (org.bukkit.block.BlockState state : placed) {
             if (state == null) {
                 continue;
             }
-            BlockPos pos = new BlockPos(state.getX(), state.getY(), state.getZ());
+            pos.set(state.getX(), state.getY(), state.getZ());
             editSession.setBlock(pos.getX(), pos.getY(), pos.getZ(), BukkitAdapter.adapt(state.getBlockData()));
             BlockEntity blockEntity = populator.getBlockEntity(pos);
             if (blockEntity != null) {

@@ -39,7 +39,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.sk89q.worldedit.bukkit.adapter.impl.fawe.v26_1.PaperweightPlatformAdapter.createInput;
@@ -49,6 +49,7 @@ public class PaperweightFaweWorldNativeAccess implements WorldNativeAccess<Level
 
     private static final int UPDATE = 1;
     private static final int NOTIFY = 2;
+    private static final long FLUSH_INTERVAL_NANOS = TimeUnit.MILLISECONDS.toNanos(50);
     private static final Direction[] NEIGHBOUR_ORDER = {
             Direction.EAST,
             Direction.WEST,
@@ -59,7 +60,7 @@ public class PaperweightFaweWorldNativeAccess implements WorldNativeAccess<Level
     };
     private final PaperweightFaweAdapter paperweightFaweAdapter;
     private final WeakReference<Level> level;
-    private final AtomicInteger lastTick;
+    private long lastFlushNanos;
     private final Set<CachedChange> cachedChanges = new HashSet<>();
     private final Set<IntPair> cachedChunksToSend = new HashSet<>();
     private SideEffectSet sideEffectSet;
@@ -67,20 +68,7 @@ public class PaperweightFaweWorldNativeAccess implements WorldNativeAccess<Level
     public PaperweightFaweWorldNativeAccess(PaperweightFaweAdapter paperweightFaweAdapter, WeakReference<Level> level) {
         this.paperweightFaweAdapter = paperweightFaweAdapter;
         this.level = level;
-        // Use the actual tick as minecraft-defined so we don't try to force blocks into the world when the server's already lagging.
-        //  - With the caveat that we don't want to have too many cached changed (1024) so we'd flush those at 1024 anyway.
-        this.lastTick = new AtomicInteger(getCurrentTick());
-    }
-
-    private static int getCurrentTick() {
-        if (FoliaSupport.isFolia()) {
-            try {
-                return Bukkit.getCurrentTick();
-            } catch (IllegalStateException ignored) {
-                return 0;
-            }
-        }
-        return Bukkit.getCurrentTick();
+        this.lastFlushNanos = System.nanoTime();
     }
 
     private Level getLevel() {
@@ -116,7 +104,6 @@ public class PaperweightFaweWorldNativeAccess implements WorldNativeAccess<Level
             LevelChunk levelChunk, BlockPos blockPos,
             net.minecraft.world.level.block.state.BlockState blockState
     ) {
-        int currentTick = getCurrentTick();
         if (PaperweightPlatformAdapter.isTickThreadFor(levelChunk)) {
             return levelChunk.setBlockState(blockPos, blockState,
                     this.sideEffectSet.shouldApply(SideEffect.UPDATE) ? 0 : 512
@@ -125,10 +112,11 @@ public class PaperweightFaweWorldNativeAccess implements WorldNativeAccess<Level
         // Since FAWE is.. Async we need to do it on the main thread (wooooo.. :( )
         cachedChanges.add(new CachedChange(levelChunk, blockPos, blockState));
         cachedChunksToSend.add(new IntPair(levelChunk.locX, levelChunk.locZ));
-        boolean nextTick = lastTick.get() > currentTick;
+        long now = System.nanoTime();
+        boolean nextTick = now - lastFlushNanos >= FLUSH_INTERVAL_NANOS;
         if (nextTick || cachedChanges.size() >= 1024) {
             if (nextTick) {
-                lastTick.set(currentTick);
+                lastFlushNanos = now;
             }
             flushAsync(nextTick);
         }
