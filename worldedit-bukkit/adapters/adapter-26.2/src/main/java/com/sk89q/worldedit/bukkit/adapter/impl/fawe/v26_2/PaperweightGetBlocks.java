@@ -208,7 +208,7 @@ public class PaperweightGetBlocks extends AbstractBukkitGetBlocks<ServerLevel, L
         if (FoliaSupport.isFolia()) {
             return TaskManager.taskManager().syncAt(() -> {
                 BlockEntity blockEntity = getChunk().getBlockEntity(pos);
-                return blockEntity == null ? null : NMS_TO_TILE.apply(blockEntity);
+                return blockEntity == null ? null : FaweCompoundTag.of(NMS_TO_TILE.apply(blockEntity).linTag());
             }, BukkitAdapter.adapt(serverLevel.getWorld()), chunkX, chunkZ);
         }
         BlockEntity blockEntity = getChunk().getBlockEntity(pos);
