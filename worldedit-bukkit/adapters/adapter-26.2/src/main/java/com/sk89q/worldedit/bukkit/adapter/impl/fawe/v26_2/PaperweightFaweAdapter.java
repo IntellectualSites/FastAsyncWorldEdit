@@ -11,6 +11,7 @@ import com.fastasyncworldedit.core.nbt.FaweCompoundTag;
 import com.fastasyncworldedit.core.queue.IBatchProcessor;
 import com.fastasyncworldedit.core.queue.IChunkGet;
 import com.fastasyncworldedit.core.queue.implementation.packet.ChunkPacket;
+import com.fastasyncworldedit.core.util.FoliaSupport;
 import com.fastasyncworldedit.core.util.TaskManager;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.ImmutableList;
@@ -105,7 +106,6 @@ import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.craftbukkit.CraftWorld;
-import org.bukkit.craftbukkit.block.CraftBlockState;
 import org.bukkit.craftbukkit.block.data.CraftBlockData;
 import org.bukkit.craftbukkit.entity.CraftEntity;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
@@ -359,6 +359,9 @@ public final class PaperweightFaweAdapter extends FaweAdapter<net.minecraft.nbt.
             //add Id for AbstractChangeSet to work
             return output.toBuilder().putString("Id", id).build();
         };
+        if (FoliaSupport.isFolia()) {
+            return new BaseEntity(type, LazyReference.computed(saveTag.get()));
+        }
         return new LazyBaseEntity(type, saveTag);
     }
 
@@ -572,8 +575,8 @@ public final class PaperweightFaweAdapter extends FaweAdapter<net.minecraft.nbt.
                 .getValue(Identifier.tryParse(feature.id()));
 
         FaweBlockStateListPopulator populator = new FaweBlockStateListPopulator(serverLevel);
-        List<CraftBlockState> placed = TaskManager.taskManager().sync(() -> {
-            preCaptureStates(serverLevel);
+        List<org.bukkit.block.BlockState> placed = TaskManager.taskManager().syncAt(() -> {
+            preCaptureStatesCommon(serverLevel);
             try {
                 if (!configuredFeature.place(
                         populator,
@@ -583,13 +586,13 @@ public final class PaperweightFaweAdapter extends FaweAdapter<net.minecraft.nbt.
                 )) {
                     return null;
                 }
-                List<CraftBlockState> placedBlocks = new ArrayList<>(populator.getSnapshotBlocks());
-                placedBlocks.addAll(serverLevel.capturedBlockStates.values());
+                List<org.bukkit.block.BlockState> placedBlocks = new ArrayList<>(populator.getSnapshotBlocks());
+                placedBlocks.addAll(getCapturedBlockStatesCopyCommon(serverLevel));
                 return placedBlocks;
             } finally {
-                postCaptureBlockStates(serverLevel);
+                postCaptureBlockStatesCommon(serverLevel);
             }
-        });
+        }, BukkitAdapter.adapt(world), pt.x() >> 4, pt.z() >> 4);
 
         return placeFeatureIntoSession(editSession, populator, placed);
     }
@@ -609,8 +612,8 @@ public final class PaperweightFaweAdapter extends FaweAdapter<net.minecraft.nbt.
         TransformerLevelAccessor access = new TransformerLevelAccessor();
         FaweBlockStateListPopulator populator = new FaweBlockStateListPopulator(serverLevel);
         access.setDelegate(populator);
-        List<CraftBlockState> placed = TaskManager.taskManager().sync(() -> {
-            preCaptureStates(serverLevel);
+        List<org.bukkit.block.BlockState> placed = TaskManager.taskManager().syncAt(() -> {
+            preCaptureStatesCommon(serverLevel);
             try {
                 StructureStart structureStart = structure.generate(
                         structureRegistry.wrapAsHolder(structure),
@@ -651,14 +654,14 @@ public final class PaperweightFaweAdapter extends FaweAdapter<net.minecraft.nbt.
                                     serverLevel.getMaxY(), chunkPosx.getMaxBlockZ()
                             ), chunkPosx
                     ));
-                    List<CraftBlockState> placedBlocks = new ArrayList<>(populator.getSnapshotBlocks());
-                    placedBlocks.addAll(serverLevel.capturedBlockStates.values());
+                    List<org.bukkit.block.BlockState> placedBlocks = new ArrayList<>(populator.getSnapshotBlocks());
+                    placedBlocks.addAll(getCapturedBlockStatesCopyCommon(serverLevel));
                     return placedBlocks;
                 }
             } finally {
-                postCaptureBlockStates(serverLevel);
+                postCaptureBlockStatesCommon(serverLevel);
             }
-        });
+        }, BukkitAdapter.adapt(world), pt.x() >> 4, pt.z() >> 4);
 
         return placeFeatureIntoSession(editSession, populator, placed);
     }
@@ -679,8 +682,8 @@ public final class PaperweightFaweAdapter extends FaweAdapter<net.minecraft.nbt.
                 .getValue(Identifier.tryParse(treeType.id()));
 
         FaweBlockStateListPopulator populator = new FaweBlockStateListPopulator(serverLevel);
-        List<CraftBlockState> placed = TaskManager.taskManager().sync(() -> {
-            preCaptureStates(serverLevel);
+        List<org.bukkit.block.BlockState> placed = TaskManager.taskManager().syncAt(() -> {
+            preCaptureStatesCommon(serverLevel);
             try {
                 if (!placedFeature.place(
                         populator,
@@ -690,13 +693,13 @@ public final class PaperweightFaweAdapter extends FaweAdapter<net.minecraft.nbt.
                 )) {
                     return null;
                 }
-                List<CraftBlockState> placedBlocks = new ArrayList<>(populator.getSnapshotBlocks());
-                placedBlocks.addAll(serverLevel.capturedBlockStates.values());
+                List<org.bukkit.block.BlockState> placedBlocks = new ArrayList<>(populator.getSnapshotBlocks());
+                placedBlocks.addAll(getCapturedBlockStatesCopyCommon(serverLevel));
                 return placedBlocks;
             } finally {
-                postCaptureBlockStates(serverLevel);
+                postCaptureBlockStatesCommon(serverLevel);
             }
-        });
+        }, BukkitAdapter.adapt(world), pt.x() >> 4, pt.z() >> 4);
 
         return placeFeatureIntoSession(session, populator, placed);
     }
@@ -704,18 +707,19 @@ public final class PaperweightFaweAdapter extends FaweAdapter<net.minecraft.nbt.
     private boolean placeFeatureIntoSession(
             final EditSession editSession,
             final FaweBlockStateListPopulator populator,
-            final List<CraftBlockState> placed
+            final List<org.bukkit.block.BlockState> placed
     ) {
         if (placed == null || placed.isEmpty()) {
             return false;
         }
 
-        for (CraftBlockState craftBlockState : placed) {
-            if (craftBlockState == null) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (org.bukkit.block.BlockState state : placed) {
+            if (state == null) {
                 continue;
             }
-            BlockPos pos = craftBlockState.getPosition();
-            editSession.setBlock(pos.getX(), pos.getY(), pos.getZ(), BukkitAdapter.adapt(craftBlockState.getBlockData()));
+            pos.set(state.getX(), state.getY(), state.getZ());
+            editSession.setBlock(pos.getX(), pos.getY(), pos.getZ(), BukkitAdapter.adapt(state.getBlockData()));
             BlockEntity blockEntity = populator.getBlockEntity(pos);
             if (blockEntity != null) {
                 LinValueOutput output = createOutput();
