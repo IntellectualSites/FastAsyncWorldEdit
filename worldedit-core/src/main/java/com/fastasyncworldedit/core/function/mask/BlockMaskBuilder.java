@@ -53,6 +53,8 @@ public class BlockMaskBuilder {
     private static final Operator NOT = (a, b) -> a != b;
 
     private static final long[] ALL = new long[0];
+    // Guards against runaway regexes only. Normal input must never get near it, even on a busy server.
+    private static final long REGEX_TIMEOUT_MILLIS = 1000;
     private final long[][] bitSets;
     private final ParserContext context;
     private boolean[] ordinals;
@@ -318,12 +320,18 @@ public class BlockMaskBuilder {
             }
         });
         try {
-            fut.get(5L, TimeUnit.MILLISECONDS);
+            fut.get(REGEX_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
         } catch (ExecutionException e) {
             if (e.getCause() instanceof InputParseException) {
                 throw (InputParseException) e.getCause();
             }
-        } catch (InterruptedException | TimeoutException ignored) {
+        } catch (InterruptedException | TimeoutException e) {
+            // The task may still be adding to this builder, so never hand it back as if parsing had succeeded
+            fut.cancel(true);
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            throw new InputParseException(Caption.of("fawe.error.parse.regex-timeout", TextComponent.of(input)));
         } finally {
             executor.shutdown();
         }
