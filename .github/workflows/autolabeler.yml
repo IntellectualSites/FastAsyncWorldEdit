@@ -1,0 +1,21 @@
+name: autolabeler
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  auto_label:
+    permissions:
+      contents: read
+      pull-requests: write
+    if: ${{ github.repository_owner == 'IntellectualSites' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Label pull request
+        uses: release-drafter/release-drafter/autolabeler@v8
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
