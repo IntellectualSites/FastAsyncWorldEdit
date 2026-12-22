@@ -180,7 +180,7 @@ public final class PaperweightPlatformAdapter extends NMSAdapter {
             Method removeBlockEntityTicker = LevelChunk.class.getDeclaredMethod(
                     Refraction.pickName(
                             "removeBlockEntityTicker",
-                            "k"
+                            "i"
                     ), BlockPos.class
             );
             removeBlockEntityTicker.setAccessible(true);
@@ -592,11 +592,11 @@ public final class PaperweightPlatformAdapter extends NMSAdapter {
 
     static void removeBeacon(BlockEntity beacon, LevelChunk levelChunk) {
         try {
-            if (levelChunk.loaded || levelChunk.level.isClientSide()) {
+            if (levelChunk.loaded || levelChunk.getLevel().isClientSide()) {
                 BlockEntity blockEntity = levelChunk.blockEntities.remove(beacon.getBlockPos());
                 if (blockEntity != null) {
-                    if (!levelChunk.level.isClientSide()) {
-                        methodRemoveGameEventListener.invoke(levelChunk, beacon, levelChunk.level);
+                    if (!levelChunk.getLevel().isClientSide()) {
+                        methodRemoveGameEventListener.invoke(levelChunk, beacon, levelChunk.getLevel());
                     }
                     fieldRemove.set(beacon, true);
                 }
@@ -615,7 +615,7 @@ public final class PaperweightPlatformAdapter extends NMSAdapter {
         }
         try {
             //noinspection unchecked
-            return getEntitySectionManager(chunk.level).getEntities(chunk.getPos());
+            return getEntitySectionManager((ServerLevel) chunk.getLevel()).getEntities(chunk.getPos());
         } catch (IllegalAccessException e) {
             throw new RuntimeException("Failed to lookup entities [PAPER=false]", e);
         }
