@@ -241,9 +241,9 @@ public final class PaperweightPlatformAdapter extends NMSAdapter {
     /**
      * Check if the server is tracking a chunk that has completed at least one generation step.
      */
-    static boolean hasChunkStatus(ServerLevel nmsWorld, final int chunkX, final int chunkZ) {
+    private static boolean hasChunkStatus(ServerLevel nmsWorld, final int chunkX, final int chunkZ) {
         // Up to 26.3 this reflected ChunkMap#getVisibleChunkIfPresent, as Spigot needed the ChunkHolder. 26.4 is Paper only and
-        // callers just need a null check, so use the public ChunkMap#getLatestStatus, which does the same lookup.
+        // sendChunk just needs a null check, so use the public ChunkMap#getLatestStatus, which does the same lookup.
         return nmsWorld.getChunkSource().chunkMap.getLatestStatus(ChunkPos.pack(chunkX, chunkZ)) != null;
     }
 
