@@ -65,6 +65,7 @@ public class PaperweightRegen extends Regenerator {
             paperConfigField = Level.class.getDeclaredField("paperConfig");
             paperConfigField.setAccessible(true);
 
+            //TODO: Probably not needed anymore but can be cleaned up at a later date.
             generatorSettingBaseSupplierField = NoiseBasedChunkGenerator.class.getDeclaredField("settings");
             generatorSettingBaseSupplierField.setAccessible(true);
         } catch (Exception e) {
