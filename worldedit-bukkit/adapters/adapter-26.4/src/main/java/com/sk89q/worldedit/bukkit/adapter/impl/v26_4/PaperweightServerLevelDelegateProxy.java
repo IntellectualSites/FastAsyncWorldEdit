@@ -212,58 +212,59 @@ public class PaperweightServerLevelDelegateProxy implements InvocationHandler, A
         var lookup = MethodHandles.lookup();
         var builder = ImmutableTable.<String, MethodType, MethodHandle>builder();
         try {
+            //FAWE start - inline Mojang names, 26.4 is not obfuscated
             addMethodHandleToTable(
                     builder,
-                    StaticRefraction.GET_BLOCK_STATE,
+                    "getBlockState",
                     lookup.unreflect(PaperweightServerLevelDelegateProxy.class.getDeclaredMethod("getBlockState", BlockPos.class))
             );
 
             addMethodHandleToTable(
                     builder,
-                    StaticRefraction.IS_STATE_AT_POSITION,
+                    "isStateAtPosition",
                     lookup.unreflect(PaperweightServerLevelDelegateProxy.class.getDeclaredMethod("isStateAtPosition", BlockPos.class, Predicate.class))
             );
 
             MethodHandle addEntity = lookup.unreflect(PaperweightServerLevelDelegateProxy.class.getDeclaredMethod("addEntity", Entity.class));
             addMethodHandleToTable(
                     builder,
-                    StaticRefraction.ADD_FRESH_ENTITY_WITH_PASSENGERS_ENTITY,
+                    "addFreshEntityWithPassengers",
                     addEntity
             );
             addMethodHandleToTable(
                     builder,
-                    StaticRefraction.ADD_FRESH_ENTITY_WITH_PASSENGERS_ENTITY_SPAWN_REASON,
+                    "addFreshEntityWithPassengers",
                     // 0 - this, 1 - entity, 2 - reason
                     MethodHandles.dropArguments(addEntity, 2, CreatureSpawnEvent.SpawnReason.class)
             );
             addMethodHandleToTable(
                     builder,
-                    StaticRefraction.ADD_FRESH_ENTITY,
+                    "addFreshEntity",
                     addEntity
             );
             addMethodHandleToTable(
                     builder,
-                    StaticRefraction.ADD_FRESH_ENTITY_SPAWN_REASON,
+                    "addFreshEntity",
                     // 0 - this, 1 - entity, 2 - reason
                     MethodHandles.dropArguments(addEntity, 2, CreatureSpawnEvent.SpawnReason.class)
             );
 
             addMethodHandleToTable(
                     builder,
-                    StaticRefraction.GET_BLOCK_ENTITY,
+                    "getBlockEntity",
                     lookup.unreflect(PaperweightServerLevelDelegateProxy.class.getDeclaredMethod("getBlockEntity", BlockPos.class))
             );
 
             MethodHandle setBlock = lookup.unreflect(PaperweightServerLevelDelegateProxy.class.getDeclaredMethod("setBlock", BlockPos.class, BlockState.class));
             addMethodHandleToTable(
                     builder,
-                    StaticRefraction.SET_BLOCK,
+                    "setBlock",
                     // 0 - this, 1 - blockPos, 2 - blockState, 3 - flags
                     MethodHandles.dropArguments(setBlock, 3, int.class)
             );
             addMethodHandleToTable(
                     builder,
-                    StaticRefraction.SET_BLOCK_MAX_UPDATE,
+                    "setBlock",
                     // 0 - this, 1 - blockPos, 2 - blockState, 3 - flags, 4 - maxUpdateDepth
                     MethodHandles.dropArguments(setBlock, 3, int.class, int.class)
             );
@@ -271,28 +272,29 @@ public class PaperweightServerLevelDelegateProxy implements InvocationHandler, A
             MethodHandle removeBlock = lookup.unreflect(PaperweightServerLevelDelegateProxy.class.getDeclaredMethod("removeBlock", BlockPos.class));
             addMethodHandleToTable(
                     builder,
-                    StaticRefraction.REMOVE_BLOCK,
+                    "removeBlock",
                     // 0 - this, 1 - blockPos, 2 - move
                     MethodHandles.dropArguments(removeBlock, 2, boolean.class)
             );
             addMethodHandleToTable(
                     builder,
-                    StaticRefraction.DESTROY_BLOCK,
+                    "destroyBlock",
                     // 0 - this, 1 - blockPos, 2 - drop
                     MethodHandles.dropArguments(removeBlock, 2, boolean.class)
             );
             addMethodHandleToTable(
                     builder,
-                    StaticRefraction.DESTROY_BLOCK_BREAKING_ENTITY,
+                    "destroyBlock",
                     // 0 - this, 1 - blockPos, 2 - drop, 3 - breakingEntity
                     MethodHandles.dropArguments(removeBlock, 2, boolean.class, Entity.class)
             );
             addMethodHandleToTable(
                     builder,
-                    StaticRefraction.DESTROY_BLOCK_BREAKING_ENTITY_MAX_UPDATE,
+                    "destroyBlock",
                     // 0 - this, 1 - blockPos, 2 - drop, 3 - breakingEntity, 4 - maxUpdateDepth
                     MethodHandles.dropArguments(removeBlock, 2, boolean.class, Entity.class, int.class)
             );
+            //FAWE end
         } catch (IllegalAccessException | NoSuchMethodException e) {
             throw new RuntimeException("Failed to bind to own methods", e);
         }

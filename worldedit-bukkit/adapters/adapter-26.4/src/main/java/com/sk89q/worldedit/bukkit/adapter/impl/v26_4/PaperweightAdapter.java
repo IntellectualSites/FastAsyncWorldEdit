@@ -244,15 +244,17 @@ public final class PaperweightAdapter implements BukkitImplAdapter<Tag> {
         serverWorldsField = CraftServer.class.getDeclaredField("worlds");
         serverWorldsField.setAccessible(true);
 
+        //FAWE start - inline Mojang names, 26.4 is not obfuscated
         getChunkFutureMethod = ServerChunkCache.class.getDeclaredMethod(
-                StaticRefraction.GET_CHUNK_FUTURE_MAIN_THREAD,
+                "getChunkFutureMainThread",
                 int.class, int.class, ChunkStatus.class, boolean.class
         );
         getChunkFutureMethod.setAccessible(true);
 
         chunkProviderExecutorField = ServerChunkCache.class.getDeclaredField(
-                StaticRefraction.MAIN_THREAD_PROCESSOR
+                "mainThreadProcessor"
         );
+        //FAWE end
         chunkProviderExecutorField.setAccessible(true);
 
         this.dataFixer = new PaperweightDataConverters(dataVersion, this);
@@ -1262,7 +1264,9 @@ public final class PaperweightAdapter implements BukkitImplAdapter<Tag> {
 
         MojangWatchdog(DedicatedServer server) throws NoSuchFieldException {
             this.server = server;
-            Field tickField = MinecraftServer.class.getDeclaredField(StaticRefraction.NEXT_TICK_TIME);
+            //FAWE start - inline Mojang names, 26.4 is not obfuscated
+            Field tickField = MinecraftServer.class.getDeclaredField("nextTickTimeNanos");
+            //FAWE end
             if (tickField.getType() != long.class) {
                 throw new IllegalStateException("nextTickTime is not a long field, mapping is likely incorrect");
             }
