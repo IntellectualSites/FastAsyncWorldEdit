@@ -27,8 +27,6 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.dedicated.DedicatedServer;
-import net.minecraft.server.level.ChunkHolder;
-import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -82,8 +80,6 @@ public final class PaperweightPlatformAdapter extends NMSAdapter {
     private static final Field fieldTickingBlockCount;
     private static final Field fieldBiomes;
 
-    private static final MethodHandle methodGetVisibleChunk;
-
     private static final MethodHandle methodRemoveGameEventListener;
     private static final MethodHandle methodremoveTickingBlockEntity;
 
@@ -114,12 +110,6 @@ public final class PaperweightPlatformAdapter extends NMSAdapter {
             fieldTickingBlockCount.setAccessible(true);
             fieldBiomes = LevelChunkSection.class.getDeclaredField("biomes");
             fieldBiomes.setAccessible(true);
-
-            Method getVisibleChunkIfPresent = ChunkMap.class.getDeclaredMethod(
-                    "getVisibleChunkIfPresent", long.class
-            );
-            getVisibleChunkIfPresent.setAccessible(true);
-            methodGetVisibleChunk = lookup.unreflect(getVisibleChunkIfPresent);
 
             Method removeGameEventListener = LevelChunk.class.getDeclaredMethod(
                     "removeGameEventListener",
@@ -248,19 +238,18 @@ public final class PaperweightPlatformAdapter extends NMSAdapter {
                 .addTicketWithRadius(ChunkHolderManager.UNLOAD_COOLDOWN, new ChunkPos(chunkX, chunkZ), 0));
     }
 
-    public static ChunkHolder getPlayerChunk(ServerLevel nmsWorld, final int chunkX, final int chunkZ) {
-        ChunkMap chunkMap = nmsWorld.getChunkSource().chunkMap;
-        try {
-            return (ChunkHolder) methodGetVisibleChunk.invoke(chunkMap, ChunkPos.pack(chunkX, chunkZ));
-        } catch (Throwable thr) {
-            throw new RuntimeException(thr);
-        }
+    /**
+     * Check if the server is tracking a chunk that has completed at least one generation step.
+     */
+    static boolean hasChunkStatus(ServerLevel nmsWorld, final int chunkX, final int chunkZ) {
+        // Up to 26.3 this reflected ChunkMap#getVisibleChunkIfPresent, as Spigot needed the ChunkHolder. 26.4 is Paper only and
+        // callers just need a null check, so use the public ChunkMap#getLatestStatus, which does the same lookup.
+        return nmsWorld.getChunkSource().chunkMap.getLatestStatus(ChunkPos.pack(chunkX, chunkZ)) != null;
     }
 
     @SuppressWarnings("deprecation")
     public static void sendChunk(IntPair pair, ServerLevel nmsWorld, int chunkX, int chunkZ) {
-        ChunkHolder chunkHolder = getPlayerChunk(nmsWorld, chunkX, chunkZ);
-        if (chunkHolder == null) {
+        if (!hasChunkStatus(nmsWorld, chunkX, chunkZ)) {
             return;
         }
         LevelChunk levelChunk = nmsWorld.getChunkSource().getChunkAtIfLoadedImmediately(chunkX, chunkZ);
