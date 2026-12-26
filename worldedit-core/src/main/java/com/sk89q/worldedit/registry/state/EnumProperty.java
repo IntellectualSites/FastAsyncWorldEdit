@@ -24,7 +24,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+//FAWE start - Retain indexed property implementation for packed block states
 public class EnumProperty extends AbstractProperty<String> {
+//FAWE end
 
     //FAWE start
     private final Map<CharSequence, Integer> offsets = new HashMap<>();
@@ -61,7 +63,7 @@ public class EnumProperty extends AbstractProperty<String> {
     public String getValueFor(String string) {
         Integer offset = offsets.get(string);
         if (offset == null) {
-            throw new IllegalArgumentException("Invalid value: " + string + ". Must be in " + getValues().toString());
+            throw new IllegalArgumentException("Invalid value: " + string + ". Must be in " + values().toString());
         }
         return getValues().get(offset);
     }
