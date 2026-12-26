@@ -107,7 +107,7 @@ public class WorldEditCommands {
     //FAWE start
     @Command(
             name = "debugpaste",
-            desc = "Writes a report of latest.log, config.yml, worldedit-config.yml, strings.json to https://athion.net/ISPaster/paste"
+            desc = "Writes a report of latest.log, config.yml and worldedit-config.yml to https://athion.net/ISPaster/paste"
     )
     @CommandPermissions(value = {"worldedit.report", "worldedit.debugpaste"}, queued = false)
     public void report(Actor actor) throws WorldEditException {
@@ -123,6 +123,7 @@ public class WorldEditCommands {
         }
         actor.print(Caption.of("worldedit.report.written", TextComponent.of(dest).clickEvent(
                 ClickEvent.openUrl(dest))));
+        actor.print(Caption.of("worldedit.report.notice"));
     }
 
     @Command(

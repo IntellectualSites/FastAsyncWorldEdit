@@ -538,6 +538,7 @@
   "worldedit.generate.structure.failed": "Failed to generate structure. Is it a valid spot for it?",
   "worldedit.reload.config": "Configuration reloaded!",
   "worldedit.report.written": "FAWE report written to {0}",
+  "worldedit.report.notice": "Anyone with this link can view your log and settings, including player names and chat.",
   "worldedit.report.error": "Failed to write report: {0}",
   "worldedit.report.callback": "FAWE report: {0}.report",
   "worldedit.timezone.invalid": "Invalid timezone",
