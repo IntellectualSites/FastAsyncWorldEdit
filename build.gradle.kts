@@ -52,6 +52,7 @@ if (!project.hasProperty("gitCommitHash")) {
     }
 }
 
+
 val totalReport = tasks.register<JacocoReport>("jacocoTotalReport") {
     description = "Generates a combined JaCoCo coverage report for all subprojects."
     for (proj in subprojects) {
@@ -102,7 +103,7 @@ allprojects {
 }
 
 val supportedVersions: List<String> = listOf("1.21", "1.21.1", "1.21.4", "1.21.5",
-        "1.21.8", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3")
+        "1.21.8", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3", "26.4")
 
 tasks {
     supportedVersions.forEach {
