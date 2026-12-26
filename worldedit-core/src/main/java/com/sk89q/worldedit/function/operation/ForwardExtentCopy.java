@@ -30,6 +30,7 @@ import com.fastasyncworldedit.core.function.RegionMaskTestFunction;
 import com.fastasyncworldedit.core.function.block.BiomeCopy;
 import com.fastasyncworldedit.core.function.block.CombinedBlockCopy;
 import com.fastasyncworldedit.core.function.block.SimpleBlockCopy;
+import com.fastasyncworldedit.core.function.mask.CachedMask;
 import com.fastasyncworldedit.core.function.visitor.IntersectRegionFunction;
 import com.fastasyncworldedit.core.queue.IChunkGet;
 import com.fastasyncworldedit.core.queue.IQueueChunk;
@@ -366,6 +367,7 @@ public class ForwardExtentCopy implements Operation {
 
         if (blockCopy == null) {
             RegionFunction maskFunc = null;
+            Mask copyMask = sourceMask;
 
             if (sourceFunction != null) {
                 BlockVector3 disAbs = translation.abs();
@@ -380,6 +382,10 @@ public class ForwardExtentCopy implements Operation {
                     int y = translation.y();
                     int z = translation.z();
 
+                    // Blocks are tested twice, random masks (e.g. %50) need to give the same result both times
+                    final Mask cachedMask = CachedMask.cache(sourceMask);
+                    copyMask = cachedMask;
+
                     maskFunc = position -> {
                         BlockVector3 bv = BlockVector3.at(
                                 position.x() + x,
@@ -387,7 +393,7 @@ public class ForwardExtentCopy implements Operation {
                                 position.z() + z
                         );
                         // Only clear the block if it is moved away, otherwise blocks that don't match the mask are removed
-                        if (region.contains(bv) && sourceMask.test(bv)) {
+                        if (region.contains(bv) && cachedMask.test(bv)) {
                             return sourceFunction.apply(bv);
                         }
                         return false;
@@ -414,7 +420,7 @@ public class ForwardExtentCopy implements Operation {
             }
             if (sourceMask != Masks.alwaysTrue()) {
                 if (maskFunc != null) {
-                    copy = new RegionMaskTestFunction(sourceMask, copy, maskFunc);
+                    copy = new RegionMaskTestFunction(copyMask, copy, maskFunc);
                 } else {
                     copy = new RegionMaskingFilter(sourceMask, copy);
                 }
