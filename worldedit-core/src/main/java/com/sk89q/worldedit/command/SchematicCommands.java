@@ -740,6 +740,8 @@ public class SchematicCommands {
                     boolean newFirst,
             @ArgFlag(name = 'f', desc = "Restricts by format.", def = "")
                     String formatName,
+            @Switch(name = 'r', desc = "Also search subfolders")
+                    boolean recursive,
             @Arg(name = "filter", desc = "Filter for schematics", def = "all")
                     String filter, Arguments arguments
     ) throws WorldEditException {
@@ -768,7 +770,7 @@ public class SchematicCommands {
         //If player forgot -p argument
         boolean playerFolder = Settings.settings().PATHS.PER_PLAYER_SCHEMATICS;
         UUID uuid = playerFolder ? actor.getUniqueId() : null;
-        List<File> files = UtilityCommands.getFiles(dir, actor, args, formatName, playerFolder, oldFirst, newFirst);
+        List<File> files = UtilityCommands.getFiles(dir, actor, args, formatName, playerFolder, oldFirst, newFirst, recursive);
         List<Map.Entry<URI, String>> entries = UtilityCommands.filesToEntry(dir, files, uuid);
 
         Function<URI, Boolean> isLoaded = multi == null ? f -> false : multi::contains;
@@ -808,7 +810,16 @@ public class SchematicCommands {
                                 ))
                         );
                     }
-                    TextComponent msgElem = TextComponent.of(name);
+                    String shownName = name;
+                    if (recursive && type == UtilityCommands.URIType.FILE) {
+                        // show the path below the listed root, as files of different subfolders may share a name
+                        shownName = path.replace(File.separatorChar, '/');
+                        int dot = shownName.lastIndexOf('.');
+                        if (dot > shownName.lastIndexOf('/') + 1) {
+                            shownName = shownName.substring(0, dot);
+                        }
+                    }
+                    TextComponent msgElem = TextComponent.of(shownName);
                     if (type != UtilityCommands.URIType.DIRECTORY) {
                         msgElem = msgElem.clickEvent(ClickEvent.of(ClickEvent.Action.SUGGEST_COMMAND, loadSingle + " " + path));
                         msgElem = msgElem.hoverEvent(HoverEvent.of(
