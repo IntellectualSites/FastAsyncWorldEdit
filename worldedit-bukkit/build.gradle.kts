@@ -277,7 +277,7 @@ publishMods {
     val common = modrinthOptions {
         accessToken = providers.environmentVariable("MODRINTH_TOKEN")
         projectId = "z4HZZnLr"
-        projectDescription = providers.fileContents(layout.projectDirectory.file("README.md")).asText
+        projectDescription = providers.fileContents(rootProject.layout.projectDirectory.file("README.md")).asText
     }
 
     // We publish the reobfJar twice to ensure that the modrinth download menu picks the right jar for the platform regardless

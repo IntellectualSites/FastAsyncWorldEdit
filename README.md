@@ -47,6 +47,11 @@ Releases are available either on Modrinth or on CurseForge.
 * Biome mixing, in-game world painting, dynamic view distance, vanilla CUI, off-axis rotation, image importing, cave generation,
   multi-clipboards, interactive messages, schematic visualization, lag prevention, persistent brushes, and A LOT MORE
 
+### Heightmaps
+
+Stamp mountains, cliffs and dunes into your world with the heightmap brushes. Browse over 100 heightmaps, preview them in 3D
+and copy the brush command: [FAWE HeightMaps](https://intellectualsites.github.io/HeightMap/)
+
 ### Performance
 
 There are several placement modes, each supporting higher throughput than the previous. All editing is processed
