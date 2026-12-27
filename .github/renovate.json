@@ -1,11 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended",
-    ":semanticCommitsDisabled",
-    "schedule:earlyMondays"
+    "github>IntellectualSites/.github:renovate-config"
   ],
-  "automerge": true,
   "ignoreDeps": [
     "guava",
     "com.google.guava:guava",
@@ -30,10 +27,6 @@
     "org.spongepowered:spongeapi",
     "org.yaml:snakeyaml"
   ],
-  "labels": [
-    "Renovate"
-  ],
-  "rebaseWhen": "conflicted",
   "customManagers": [
     {
       "customType": "regex",

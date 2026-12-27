@@ -1,0 +1,10 @@
+name: autolabeler
+on:
+  pull_request:
+    types: [ opened, reopened, synchronize, edited ]
+jobs:
+  auto_label:
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: IntellectualSites/.github/.github/workflows/autolabeler.yml@main
