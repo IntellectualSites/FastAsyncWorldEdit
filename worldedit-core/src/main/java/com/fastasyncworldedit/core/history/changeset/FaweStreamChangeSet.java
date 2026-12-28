@@ -46,6 +46,8 @@ public abstract class FaweStreamChangeSet extends AbstractChangeSet {
 
     public static final int HEADER_SIZE = 9;
     private static final int VERSION = 2;
+    private static final int BIOME_STREAM_MAGIC = Integer.MIN_VALUE;
+    private static final int BIOME_STREAM_VERSION = 1;
     // equivalent to Short#MIN_VALUE three times stored with [(x) & 0xff, ((rx) >> 8) & 0xff]
     private static final byte[] MAGIC_NEW_RELATIVE = new byte[]{0, (byte) 128, 0, (byte) 128, 0, (byte) 128};
     private int mode;
@@ -56,6 +58,7 @@ public abstract class FaweStreamChangeSet extends AbstractChangeSet {
     private int originX;
     private int originZ;
     private int version;
+    private boolean biomeHeaderWritten;
 
     protected FaweStreamIdDelegate idDel;
     protected FaweStreamPositionDelegate posDel;
@@ -376,21 +379,15 @@ public abstract class FaweStreamChangeSet extends AbstractChangeSet {
     public void addBiomeChange(int bx, int by, int bz, BiomeType from, BiomeType to) {
         blockSize++;
         try {
-            int x = bx >> 2;
-            int y = by >> 2;
-            int z = bz >> 2;
             FaweOutputStream os = getBiomeOS();
-            os.write((byte) (x >> 24));
-            os.write((byte) (x >> 16));
-            os.write((byte) (x >> 8));
-            os.write((byte) (x));
-            os.write((byte) (z >> 24));
-            os.write((byte) (z >> 16));
-            os.write((byte) (z >> 8));
-            os.write((byte) (z));
-            // only need to store biomes in the 4x4x4 chunks so only need one byte for y still (signed byte -128 -> 127)
-            //  means -512 -> 508. Add 128 to avoid negative value casting.
-            os.write((byte) (y + 128));
+            if (!biomeHeaderWritten) {
+                biomeHeaderWritten = true;
+                os.writeInt(BIOME_STREAM_MAGIC);
+                os.writeByte(BIOME_STREAM_VERSION);
+            }
+            os.writeInt(bx);
+            os.writeInt(bz);
+            os.writeShort((short) by);
             os.writeVarInt(from.getInternalId());
             os.writeVarInt(to.getInternalId());
         } catch (IOException e) {
@@ -497,44 +494,21 @@ public abstract class FaweStreamChangeSet extends AbstractChangeSet {
         if (is == null) {
             return Collections.emptyIterator();
         }
+        final BiomeStreamReader reader = new BiomeStreamReader(is);
         final MutableBiomeChange change = new MutableBiomeChange();
         return new Iterator<MutableBiomeChange>() {
-            private MutableBiomeChange last = new MutableBiomeChange();
-
-            public MutableBiomeChange read() {
-                try {
-                    int int1 = is.read();
-                    if (int1 != -1) {
-                        int x = ((int1 << 24) + (is.read() << 16) + (is.read() << 8) + is.read()) << 2;
-                        int z = ((is.read() << 24) + (is.read() << 16) + (is.read() << 8) + is.read()) << 2;
-                        int y = (is.read() - 128) << 2;
-                        int from = is.readVarInt();
-                        int to = is.readVarInt();
-                        change.setBiome(x, y, z, from, to);
-                        return change;
-                    }
-                } catch (EOFException ignored) {
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-                try {
-                    is.close();
-                } catch (IOException e) {
-                    e.printStackTrace();
-                }
-                return null;
-            }
+            private MutableBiomeChange last = reader.read(change);
 
             @Override
             public boolean hasNext() {
-                return last != null || ((last = read()) != null);
+                return last != null || ((last = reader.read(change)) != null);
             }
 
             @Override
             public MutableBiomeChange next() {
                 MutableBiomeChange tmp = last;
                 if (tmp == null) {
-                    tmp = read();
+                    tmp = reader.read(change);
                 }
                 last = null;
                 return tmp;
@@ -947,6 +921,7 @@ public abstract class FaweStreamChangeSet extends AbstractChangeSet {
         if (is == null) {
             return ChangePopulator.empty();
         }
+        final BiomeStreamReader reader = new BiomeStreamReader(is);
         class Populator implements ChangePopulator<MutableBiomeChange> {
 
             @Override
@@ -956,27 +931,7 @@ public abstract class FaweStreamChangeSet extends AbstractChangeSet {
 
             @Override
             public @Nullable MutableBiomeChange populate(@NotNull final MutableBiomeChange change) {
-                try {
-                    int int1 = is.read();
-                    if (int1 != -1) {
-                        int x = ((int1 << 24) + (is.read() << 16) + (is.read() << 8) + is.read()) << 2;
-                        int z = ((is.read() << 24) + (is.read() << 16) + (is.read() << 8) + is.read()) << 2;
-                        int y = (is.read() - 128) << 2;
-                        int from = is.readVarInt();
-                        int to = is.readVarInt();
-                        change.setBiome(x, y, z, from, to);
-                        return change;
-                    }
-                } catch (EOFException ignored) {
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-                try {
-                    is.close();
-                } catch (IOException e) {
-                    e.printStackTrace();
-                }
-                return null;
+                return reader.read(change);
             }
 
             @Override
@@ -986,6 +941,69 @@ public abstract class FaweStreamChangeSet extends AbstractChangeSet {
 
         }
         return new Populator();
+    }
+
+    private static final class BiomeStreamReader {
+
+        private final FaweInputStream is;
+        private boolean headerRead;
+        private boolean perBlockFormat;
+
+        private BiomeStreamReader(FaweInputStream is) {
+            this.is = is;
+        }
+
+        @Nullable
+        MutableBiomeChange read(MutableBiomeChange change) {
+            try {
+                int x;
+                int z;
+                int y;
+                if (!headerRead) {
+                    headerRead = true;
+                    int firstInt = is.readInt();
+                    if (firstInt == BIOME_STREAM_MAGIC) {
+                        int biomeVersion = is.readUnsignedByte();
+                        if (biomeVersion != BIOME_STREAM_VERSION) {
+                            throw new UnsupportedOperationException(
+                                    String.format("Version %s biome history not supported!", biomeVersion)
+                            );
+                        }
+                        perBlockFormat = true;
+                        x = is.readInt();
+                        z = is.readInt();
+                        y = is.readShort();
+                    } else {
+                        perBlockFormat = false;
+                        x = firstInt << 2;
+                        z = is.readInt() << 2;
+                        y = (is.readUnsignedByte() - 128) << 2;
+                    }
+                } else if (perBlockFormat) {
+                    x = is.readInt();
+                    z = is.readInt();
+                    y = is.readShort();
+                } else {
+                    x = is.readInt() << 2;
+                    z = is.readInt() << 2;
+                    y = (is.readUnsignedByte() - 128) << 2;
+                }
+                int from = is.readVarInt();
+                int to = is.readVarInt();
+                change.setBiome(x, y, z, from, to);
+                return change;
+            } catch (EOFException ignored) {
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+            try {
+                is.close();
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+            return null;
+        }
+
     }
 
     @Override
