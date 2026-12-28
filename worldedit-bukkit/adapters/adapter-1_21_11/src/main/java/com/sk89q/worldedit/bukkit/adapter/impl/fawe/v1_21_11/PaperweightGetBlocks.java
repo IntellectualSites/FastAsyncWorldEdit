@@ -648,15 +648,19 @@ public class PaperweightGetBlocks extends AbstractBukkitGetBlocks<ServerLevel, L
                 syncTasks.add(() -> {
                     List<FaweCompoundTag> newPassengerRecords = new ArrayList<>();
 
-                    Map<UUID, UUID> reusedUuids = new HashMap<>();
+                    Map<PaperweightPlatformAdapter.PassengerKey, UUID> reusedUuids = new HashMap<>();
                     for (FaweCompoundTag t : entities) {
                         LinCompoundTag lt = t.linTag();
                         if (lt.findTag(PaperweightPlatformAdapter.PASSENGER_RECORD, LinTagType.byteTag()) == null) {
                             continue;
                         }
                         LinIntArrayTag source = lt.findTag(PaperweightPlatformAdapter.SOURCE_UUID, LinTagType.intArrayTag());
-                        if (source != null) {
-                            reusedUuids.put(UUIDUtil.uuidFromIntArray(source.value()), NbtUtils.uuid(t));
+                        LinIntArrayTag vehicle = lt.findTag(PaperweightPlatformAdapter.VEHICLE_UUID, LinTagType.intArrayTag());
+                        if (source != null && vehicle != null) {
+                            reusedUuids.put(
+                                    new PaperweightPlatformAdapter.PassengerKey(UUIDUtil.uuidFromIntArray(vehicle.value()), UUIDUtil.uuidFromIntArray(source.value())),
+                                    NbtUtils.uuid(t)
+                            );
                         }
                     }
 
@@ -709,7 +713,7 @@ public class PaperweightGetBlocks extends AbstractBukkitGetBlocks<ServerLevel, L
                             if (passengers != null) {
                                 List<LinCompoundTag> rewritten = new ArrayList<>();
                                 for (LinCompoundTag passengerTag : passengers.value()) {
-                                    rewritten.add(PaperweightPlatformAdapter.randomizePassengerUuidsInTag(passengerTag, passengerTagsByUuid, reusedUuids));
+                                    rewritten.add(PaperweightPlatformAdapter.randomizePassengerUuidsInTag(passengerTag, passengerTagsByUuid, reusedUuids, NbtUtils.uuid(nativeTag)));
                                 }
                                 toLoadComponentBuilder.put("Passengers", LinListTag.of(LinTagType.compoundTag(), rewritten));
                             }

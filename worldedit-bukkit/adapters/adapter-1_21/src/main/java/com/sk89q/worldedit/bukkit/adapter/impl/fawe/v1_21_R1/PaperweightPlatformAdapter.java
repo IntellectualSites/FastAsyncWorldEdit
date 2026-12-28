@@ -106,6 +106,7 @@ public final class PaperweightPlatformAdapter extends NMSAdapter {
 
     public static final String PASSENGER_RECORD = "FAWE_PassengerRecord";
     public static final String SOURCE_UUID = "FAWE_SourceUuid";
+    public static final String VEHICLE_UUID = "FAWE_VehicleUuid";
 
     private static final Field fieldTickingFluidCount;
     private static final Field fieldTickingBlockCount;
@@ -743,20 +744,23 @@ public final class PaperweightPlatformAdapter extends NMSAdapter {
     static LinCompoundTag randomizePassengerUuidsInTag(
             LinCompoundTag tag,
             Map<UUID, LinCompoundTag> collector,
-            Map<UUID, UUID> reusedUuids // original (copy-time) UUID -> UUID recorded by an earlier flush
+            Map<PassengerKey, UUID> reusedUuids, // original (copy-time) UUID -> UUID recorded by an earlier flush
+            UUID rootVehicle
     ) {
         LinCompoundTag.Builder builder = tag.toBuilder();
 
         LinIntArrayTag originalTag = tag.findTag("UUID", LinTagType.intArrayTag());
         UUID original = originalTag == null ? null : UUIDUtil.uuidFromIntArray(originalTag.value());
+        PassengerKey passengerKey = new PassengerKey(rootVehicle, original);
 
-        UUID uuid = original != null && reusedUuids.containsKey(original)
-                ? reusedUuids.remove(original)   // redo: same UUID as the first paste
+        UUID uuid = original != null && reusedUuids.containsKey(passengerKey)
+                ? reusedUuids.remove(passengerKey)   // redo: same UUID as the first paste
                 : UUID.randomUUID();             // first paste: avoid colliding with the source entity
 
         if (originalTag != null) {
             builder.putIntArray(SOURCE_UUID, originalTag.value()); // remember P0 on the record
         }
+        builder.putIntArray(VEHICLE_UUID, UUIDUtil.uuidToIntArray(rootVehicle));
 
         Map<String, LinTag<?>> uuidData = new HashMap<>();
         NbtUtils.addUUIDToMap(uuidData, uuid);
@@ -768,7 +772,7 @@ public final class PaperweightPlatformAdapter extends NMSAdapter {
         if (passengers != null) {
             List<LinCompoundTag> rewritten = new ArrayList<>();
             for (LinCompoundTag passengerTag : passengers.value()) {
-                rewritten.add(randomizePassengerUuidsInTag(passengerTag, collector, reusedUuids)); // recurse for nested riders
+                rewritten.add(randomizePassengerUuidsInTag(passengerTag, collector, reusedUuids, rootVehicle)); // recurse for nested riders
             }
             builder.put("Passengers", LinListTag.of(LinTagType.compoundTag(), rewritten));
         }
@@ -845,5 +849,7 @@ public final class PaperweightPlatformAdapter extends NMSAdapter {
 
         return FaweCompoundTag.of(record);
     }
+
+    public record PassengerKey(UUID vehicle, UUID source) {}
 
 }
