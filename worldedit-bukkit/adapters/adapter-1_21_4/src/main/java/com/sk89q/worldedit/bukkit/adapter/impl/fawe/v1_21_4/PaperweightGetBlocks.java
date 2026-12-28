@@ -699,6 +699,8 @@ public class PaperweightGetBlocks extends AbstractBukkitGetBlocks<ServerLevel, L
                             for (final String name : Constants.NO_COPY_ENTITY_NBT_FIELDS) {
                                 toLoadComponentBuilder.remove(name);
                             }
+                            // The type is looked up from "id" on load, which may be missing or a legacy name
+                            toLoadComponentBuilder.putString("id", id);
 
                             // NEW: rewrite passenger UUIDs in the tag itself, before it's ever loaded
                             LinListTag<LinCompoundTag> passengers = linTag.findListTag("Passengers", LinTagType.compoundTag());
