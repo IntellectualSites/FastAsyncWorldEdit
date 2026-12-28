@@ -77,8 +77,8 @@ public class WorldEditCommands {
         FaweVersion fVer = Fawe.instance().getVersion();
         actor.print(TextComponent.of(fVer == null ? "FastAsyncWorldEdit-unknown" : fVer.toString()));
         actor.print(TextComponent.of("Authors: Empire92, MattBDev, IronApollo, dordsor21 and NotMyFault"));
-        actor.print(TextComponent.of("Wiki: https://intellectualsites.github.io/fastasyncworldedit-documentation/")
-                .clickEvent(ClickEvent.openUrl("https://intellectualsites.github.io/fastasyncworldedit-documentation/")));
+        actor.print(TextComponent.of("Wiki: https://intellectualsites.gitbook.io/fastasyncworldedit/")
+                .clickEvent(ClickEvent.openUrl("https://intellectualsites.gitbook.io/fastasyncworldedit/")));
         actor.print(TextComponent.of("Discord: https://discord.gg/intellectualsites")
                 .clickEvent(ClickEvent.openUrl("https://discord.gg/intellectualsites")));
         UpdateNotification.doUpdateNotification(actor);
@@ -107,7 +107,7 @@ public class WorldEditCommands {
     //FAWE start
     @Command(
             name = "debugpaste",
-            desc = "Writes a report of latest.log, config.yml, worldedit-config.yml, strings.json to https://athion.net/ISPaster/paste"
+            desc = "Writes a report of latest.log, config.yml and worldedit-config.yml to https://athion.net/ISPaster/paste"
     )
     @CommandPermissions(value = {"worldedit.report", "worldedit.debugpaste"}, queued = false)
     public void report(Actor actor) throws WorldEditException {
@@ -123,6 +123,7 @@ public class WorldEditCommands {
         }
         actor.print(Caption.of("worldedit.report.written", TextComponent.of(dest).clickEvent(
                 ClickEvent.openUrl(dest))));
+        actor.print(Caption.of("worldedit.report.notice"));
     }
 
     @Command(

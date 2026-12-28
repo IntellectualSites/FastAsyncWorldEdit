@@ -89,10 +89,10 @@ public class RichMaskParser extends FaweParser<Mask> {
                         throw new SuggestInputParseException(
                                 new NoMatchException(Caption.of("fawe.error.parse.unknown-mask", full,
                                         TextComponent
-                                                .of("https://intellectualsites.github.io/fastasyncworldedit-documentation/patterns/patterns"
+                                                .of("https://intellectualsites.gitbook.io/fastasyncworldedit/features/masks"
                                                 )
                                                 .clickEvent(ClickEvent.openUrl(
-                                                        "https://intellectualsites.github.io/fastasyncworldedit-documentation/patterns/patterns"
+                                                        "https://intellectualsites.gitbook.io/fastasyncworldedit/features/masks"
                                                 ))
                                 )),
                                 () -> {
@@ -156,10 +156,10 @@ public class RichMaskParser extends FaweParser<Mask> {
                                 throw new SuggestInputParseException(
                                         new NoMatchException(Caption.of("fawe.error.parse.unknown-mask", full,
                                                 TextComponent
-                                                        .of("https://intellectualsites.github.io/fastasyncworldedit-documentation/masks/masks"
+                                                        .of("https://intellectualsites.gitbook.io/fastasyncworldedit/features/masks"
                                                         )
                                                         .clickEvent(ClickEvent.openUrl(
-                                                                "https://intellectualsites.github.io/fastasyncworldedit-documentation/masks/masks"
+                                                                "https://intellectualsites.gitbook.io/fastasyncworldedit/features/masks"
                                                         ))
                                         )),
                                         () -> {

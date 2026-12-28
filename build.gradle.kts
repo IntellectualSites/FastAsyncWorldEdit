@@ -7,10 +7,12 @@ plugins {
     jacoco
     id("buildlogic.common")
     id("com.gradleup.nmcp.aggregation") version "1.6.2"
-    id("xyz.jpenilla.run-paper") version "3.1.0"
+    id("xyz.jpenilla.run-paper") version "3.2.0"
 }
 
-val rootVersion: String = (extra.properties["rootVersion"] as? String) ?: "2.16.3"
+apply(from = "gradle/translations.gradle.kts")
+
+val rootVersion: String = (extra.properties["rootVersion"] as? String) ?: "2.16.4"
 val snapshot: String = (extra.properties["snapshot"] as? String) ?: "SNAPSHOT"
 var revision: String = (extra.properties["revision"] as? String) ?: ""
 var buildNumber: String = (extra.properties["buildNumber"] as? String) ?: ""

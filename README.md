@@ -1,7 +1,6 @@
 # FastAsyncWorldEdit
 [![Join us on Discord](https://img.shields.io/discord/268444645527126017.svg?label=&logo=discord&logoColor=ffffff&color=7389D8&labelColor=6A7EC2)](https://discord.gg/intellectualsites)
 [![bStats Servers](https://img.shields.io/bstats/servers/1403)](https://bstats.org/plugin/bukkit/FastAsyncWorldEdit/1403)
-[![Crowdin](https://badges.crowdin.net/e/4a5819fae3fd88234a8ea13bfbb072bb/localized.svg)](https://intellectualsites.crowdin.com/fastasyncworldedit)
 
 ## What is FAWE and why should I use it?
 
@@ -47,6 +46,11 @@ Releases are available either on Modrinth or on CurseForge.
 * Biome mixing, in-game world painting, dynamic view distance, vanilla CUI, off-axis rotation, image importing, cave generation,
   multi-clipboards, interactive messages, schematic visualization, lag prevention, persistent brushes, and A LOT MORE
 
+### Heightmaps
+
+Stamp mountains, cliffs and dunes into your world with the heightmap brushes. Browse over 100 heightmaps, preview them in 3D
+and copy the brush command: [FAWE HeightMaps](https://intellectualsites.github.io/HeightMap/)
+
 ### Performance
 
 There are several placement modes, each supporting higher throughput than the previous. All editing is processed
@@ -76,7 +80,8 @@ If you need help with anything, hop on [Discord](https://discord.gg/intellectual
 
 ## Documentation
 
-* [Wiki](https://intellectualsites.github.io/fastasyncworldedit-documentation/)
+* [Wiki](https://intellectualsites.gitbook.io/fastasyncworldedit/)
+* [Translations](https://github.com/IntellectualSites/FastAsyncWorldEdit/tree/main/translations)
 * [Javadocs](https://intellectualsites.github.io/fastasyncworldedit-javadocs/)
 
 ## Contributing
