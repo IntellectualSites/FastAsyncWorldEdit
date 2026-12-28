@@ -7,7 +7,11 @@ import com.fastasyncworldedit.core.math.BlockVector3ChunkMap;
 import com.fastasyncworldedit.core.nbt.FaweCompoundTag;
 import com.fastasyncworldedit.core.queue.IChunkSet;
 import com.fastasyncworldedit.core.queue.Pool;
+import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.WorldEditException;
+import com.sk89q.worldedit.extension.platform.Capability;
+import com.sk89q.worldedit.extension.platform.NoCapablePlatformException;
+import com.sk89q.worldedit.internal.Constants;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.util.SideEffectSet;
 import com.sk89q.worldedit.world.biome.BiomeType;
@@ -53,6 +57,7 @@ public class CharSetBlocks extends CharBlocks implements IChunkSet {
     }
 
     public BiomeType[][] biomes;
+    private int biomeSectionSize;
     public char[][] light;
     public char[][] skyLight;
     public BlockVector3ChunkMap<FaweCompoundTag> tiles;
@@ -81,13 +86,14 @@ public class CharSetBlocks extends CharBlocks implements IChunkSet {
 
     @Override
     public BiomeType getBiomeType(int x, int y, int z) {
-        int layer;
         if (biomes == null || (y >> 4) < minSectionPosition || (y >> 4) > maxSectionPosition) {
             return null;
-        } else if (biomes[(layer = (y >> 4) - minSectionPosition)] == null) {
+        }
+        BiomeType[] layerBiomes = biomes[(y >> 4) - minSectionPosition];
+        if (layerBiomes == null) {
             return null;
         }
-        return biomes[layer][(y & 15) >> 2 | (z >> 2) << 2 | x >> 2];
+        return layerBiomes[biomeIndex(layerBiomes.length, x, y, z)];
     }
 
     @Override
@@ -120,13 +126,32 @@ public class CharSetBlocks extends CharBlocks implements IChunkSet {
         updateSectionIndexRange(y >> 4);
         int layer = (y >> 4) - minSectionPosition;
         if (biomes == null) {
+            biomeSectionSize = biomeSectionSize();
             biomes = new BiomeType[sectionCount][];
-            biomes[layer] = new BiomeType[64];
+            biomes[layer] = new BiomeType[biomeSectionSize];
         } else if (biomes[layer] == null) {
-            biomes[layer] = new BiomeType[64];
+            biomes[layer] = new BiomeType[biomeSectionSize != 0 ? biomeSectionSize : (biomeSectionSize = biomeSectionSize())];
         }
-        biomes[layer][(y & 12) << 2 | (z & 12) | (x & 12) >> 2] = biome;
+        BiomeType[] layerBiomes = biomes[layer];
+        layerBiomes[biomeIndex(layerBiomes.length, x, y, z)] = biome;
         return true;
+    }
+
+    static int biomeSectionSize() {
+        try {
+            int dataVersion = WorldEdit.getInstance().getPlatformManager()
+                    .queryCapability(Capability.WORLD_EDITING)
+                    .getDataVersion();
+            return dataVersion >= Constants.DATA_VERSION_MC_26_4 ? 4096 : 64;
+        } catch (NoCapablePlatformException ignored) {
+            return 64;
+        }
+    }
+
+    static int biomeIndex(int sectionLength, int x, int y, int z) {
+        return sectionLength == 4096
+                ? ((y & 15) << 8) | ((z & 15) << 4) | (x & 15)
+                : ((y & 12) << 2) | (z & 12) | ((x & 12) >> 2);
     }
 
     @Override
@@ -335,6 +360,7 @@ public class CharSetBlocks extends CharBlocks implements IChunkSet {
     @Override
     public IChunkSet reset() {
         biomes = null;
+        biomeSectionSize = 0;
         tiles = null;
         entities = null;
         entityRemoves = null;
@@ -466,7 +492,7 @@ public class CharSetBlocks extends CharBlocks implements IChunkSet {
         blocks = tmpBlocks;
         sectionLocks = tmpSectionLocks;
         if (biomes != null) {
-            BiomeType[][] tmpBiomes = new BiomeType[sectionCount][64];
+            BiomeType[][] tmpBiomes = new BiomeType[sectionCount][];
             System.arraycopy(biomes, 0, tmpBiomes, destPos, biomes.length);
             biomes = tmpBiomes;
         }
