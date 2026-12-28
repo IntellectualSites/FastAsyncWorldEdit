@@ -36,7 +36,7 @@ public class Settings extends Config {
     public String ISSUES = "https://github.com/IntellectualSites/FastAsyncWorldEdit/issues";
     @Final
     @SuppressWarnings("unused")
-    public String WIKI = "https://intellectualsites.github.io/fastasyncworldedit-documentation/";
+    public String WIKI = "https://intellectualsites.gitbook.io/fastasyncworldedit/";
     @Final
     public String DATE; // These values are set from FAWE before loading
     @Final

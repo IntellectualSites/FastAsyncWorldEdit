@@ -77,8 +77,8 @@ public class WorldEditCommands {
         FaweVersion fVer = Fawe.instance().getVersion();
         actor.print(TextComponent.of(fVer == null ? "FastAsyncWorldEdit-unknown" : fVer.toString()));
         actor.print(TextComponent.of("Authors: Empire92, MattBDev, IronApollo, dordsor21 and NotMyFault"));
-        actor.print(TextComponent.of("Wiki: https://intellectualsites.github.io/fastasyncworldedit-documentation/")
-                .clickEvent(ClickEvent.openUrl("https://intellectualsites.github.io/fastasyncworldedit-documentation/")));
+        actor.print(TextComponent.of("Wiki: https://intellectualsites.gitbook.io/fastasyncworldedit/")
+                .clickEvent(ClickEvent.openUrl("https://intellectualsites.gitbook.io/fastasyncworldedit/")));
         actor.print(TextComponent.of("Discord: https://discord.gg/intellectualsites")
                 .clickEvent(ClickEvent.openUrl("https://discord.gg/intellectualsites")));
         UpdateNotification.doUpdateNotification(actor);
