@@ -20,6 +20,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.chunk.PalettedContainerRO;
 import org.apache.logging.log4j.Logger;
 
@@ -48,7 +49,7 @@ public class PaperweightGetBlocks_Copy implements IChunkGet {
     private final int chunkZ;
     final ServerLevel serverLevel;
     final LevelChunk levelChunk;
-    private Holder<Biome>[][] biomes = null;
+    private PalettedContainer<Holder<Biome>>[] biomes = null;
 
     protected PaperweightGetBlocks_Copy(LevelChunk levelChunk) {
         this.levelChunk = levelChunk;
@@ -153,7 +154,14 @@ public class PaperweightGetBlocks_Copy implements IChunkGet {
 
     @Override
     public BiomeType getBiomeType(int x, int y, int z) {
-        Holder<Biome> biome = biomes[(y >> 4) - getMinSectionPosition()][(y & 12) << 2 | (z & 12) | (x & 12) >> 2];
+        if (biomes == null) {
+            return null;
+        }
+        PalettedContainer<Holder<Biome>> sectionBiomes = biomes[(y >> 4) - getMinSectionPosition()];
+        if (sectionBiomes == null) {
+            return null;
+        }
+        Holder<Biome> biome = sectionBiomes.get(x & 15, y & 15, z & 15);
         return PaperweightPlatformAdapter.adapt(biome, serverLevel);
     }
 
@@ -180,23 +188,14 @@ public class PaperweightGetBlocks_Copy implements IChunkGet {
         blocks[layer] = data;
     }
 
+    @SuppressWarnings("unchecked")
     protected void storeBiomes(int layer, PalettedContainerRO<Holder<Biome>> biomeData) {
         if (biomes == null) {
-            biomes = new Holder[getSectionCount()][];
+            biomes = new PalettedContainer[getSectionCount()];
         }
-        if (biomes[layer] == null) {
-            biomes[layer] = new Holder[64];
-        }
-        // 26.4 stores 16x16x16 biomes per section, but FAWE's biome changes (and the history built from them) are
-        // per 4x4x4 cell, read at each cell's minimum corner. Sample that corner so undo restores the value history
-        // compares against. Holding all 4096 entries would cost 64x the memory for positions history never reads.
-        for (int cellY = 0, index = 0; cellY < 4; cellY++) {
-            for (int cellZ = 0; cellZ < 4; cellZ++) {
-                for (int cellX = 0; cellX < 4; cellX++, index++) {
-                    biomes[layer][index] = biomeData.get(cellX << 2, cellY << 2, cellZ << 2);
-                }
-            }
-        }
+        // Snapshot the paletted container directly so per-block (16x16x16) biomes are preserved for history/undo
+        // without expanding uniform or low-cardinality sections into flat 4096-element arrays.
+        biomes[layer] = biomeData.copy();
     }
 
     @Override
