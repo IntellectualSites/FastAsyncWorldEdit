@@ -10,6 +10,8 @@ plugins {
     id("xyz.jpenilla.run-paper") version "3.2.0"
 }
 
+apply(from = "gradle/translations.gradle.kts")
+
 val rootVersion: String = (extra.properties["rootVersion"] as? String) ?: "2.16.4"
 val snapshot: String = (extra.properties["snapshot"] as? String) ?: "SNAPSHOT"
 var revision: String = (extra.properties["revision"] as? String) ?: ""
