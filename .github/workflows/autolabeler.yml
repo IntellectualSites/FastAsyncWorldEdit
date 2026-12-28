@@ -1,6 +1,7 @@
 name: autolabeler
 on:
-  pull_request:
+  # Allowed for this file only in the Actions policies of the repository
+  pull_request_target:
     types: [ opened, reopened, synchronize, edited ]
 jobs:
   auto_label:
