@@ -81,7 +81,7 @@ If you need help with anything, hop on [Discord](https://discord.gg/intellectual
 
 ## Documentation
 
-* [Wiki](https://intellectualsites.github.io/fastasyncworldedit-documentation/)
+* [Wiki](https://intellectualsites.gitbook.io/fastasyncworldedit/)
 * [Javadocs](https://intellectualsites.github.io/fastasyncworldedit-javadocs/)
 
 ## Contributing
