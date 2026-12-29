@@ -35,7 +35,12 @@ public class CharSetBlocks extends CharBlocks implements IChunkSet {
             CharSetBlocks::new, Settings.settings().QUEUE.POOL
     );
 
-    static final int BIOME_SECTION_SIZE = resolveBiomeSectionSize();
+    /**
+     * Number of biome entries per chunk section on the current server version.
+     *
+     * @since TODO
+     */
+    public static final int BIOME_SECTION_SIZE = resolveBiomeSectionSize();
 
     /**
      * @deprecated Use {@link CharSetBlocks#newInstance(int, int)}
@@ -142,14 +147,14 @@ public class CharSetBlocks extends CharBlocks implements IChunkSet {
             int dataVersion = WorldEdit.getInstance().getPlatformManager()
                     .queryCapability(Capability.WORLD_EDITING)
                     .getDataVersion();
-            return dataVersion >= Constants.DATA_VERSION_MC_26_4 ? 4096 : 64;
+            return dataVersion >= Constants.DATA_VERSION_MC_26_4 ? FaweCache.INSTANCE.BLOCKS_PER_LAYER : 64;
         } catch (NoCapablePlatformException ignored) {
             return 64;
         }
     }
 
     static int biomeIndex(int sectionLength, int x, int y, int z) {
-        return sectionLength == 4096
+        return sectionLength == FaweCache.INSTANCE.BLOCKS_PER_LAYER
                 ? ((y & 15) << 8) | ((z & 15) << 4) | (x & 15)
                 : ((y & 12) << 2) | (z & 12) | ((x & 12) >> 2);
     }

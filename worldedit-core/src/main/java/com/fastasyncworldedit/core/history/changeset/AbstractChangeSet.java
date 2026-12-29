@@ -205,7 +205,7 @@ public abstract class AbstractChangeSet implements ChangeSet, IBatchProcessor {
                     continue;
                 }
                 BiomeType[] biomeSection = biomes[layer - set.getMinSectionPosition()];
-                int step = biomeSection.length == 4096 ? 1 : 4;
+                int step = biomeSection.length == FaweCache.INSTANCE.BLOCKS_PER_LAYER ? 1 : 4;
                 int index = 0;
                 int yy = layer << 4;
                 for (int y = 0; y < 16; y += step) {

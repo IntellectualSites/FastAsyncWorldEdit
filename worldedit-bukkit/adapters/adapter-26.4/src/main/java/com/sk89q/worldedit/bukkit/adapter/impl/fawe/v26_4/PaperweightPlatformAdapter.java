@@ -9,6 +9,7 @@ import com.fastasyncworldedit.core.Fawe;
 import com.fastasyncworldedit.core.FaweCache;
 import com.fastasyncworldedit.core.math.BitArrayUnstretched;
 import com.fastasyncworldedit.core.math.IntPair;
+import com.fastasyncworldedit.core.queue.implementation.blocks.CharSetBlocks;
 import com.fastasyncworldedit.core.util.MathMan;
 import com.fastasyncworldedit.core.util.TaskManager;
 import com.mojang.serialization.DataResult;
@@ -414,7 +415,7 @@ public final class PaperweightPlatformAdapter extends NMSAdapter {
             IdMap<Holder<Biome>> biomeRegistry
     ) {
         BukkitImplAdapter<?> adapter = WorldEditPlugin.getInstance().getBukkitImplAdapter();
-        if (sectionBiomes.length == 4096) {
+        if (sectionBiomes.length == CharSetBlocks.BIOME_SECTION_SIZE) {
             for (int y = 0, index = 0; y < 16; y++) {
                 for (int z = 0; z < 16; z++) {
                     for (int x = 0; x < 16; x++, index++) {
