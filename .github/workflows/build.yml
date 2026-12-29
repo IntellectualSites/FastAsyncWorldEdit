@@ -71,8 +71,3 @@ jobs:
         with:
           name: FastAsyncWorldEdit-SNAPSHOT
           path: worldedit-bukkit/build/libs/FastAsyncWorldEdit-Paper-*.jar
-      - name: Publish to Modrinth
-        if: ${{ runner.os == 'Linux' && env.STATUS == 'release' && github.event_name == 'push' && github.ref == 'refs/heads/main'}}
-        run: ./gradlew publishMods
-        env:
-          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
