@@ -230,9 +230,9 @@ public class ThreadUnsafeCharBlocks implements IChunkSet, IBlocks {
         int layer = (y >> 4) - minSectionPosition;
         if (biomes == null) {
             biomes = new BiomeType[sectionCount][];
-            biomes[layer] = new BiomeType[CharSetBlocks.biomeSectionSize()];
+            biomes[layer] = new BiomeType[CharSetBlocks.BIOME_SECTION_SIZE];
         } else if (biomes[layer] == null) {
-            biomes[layer] = new BiomeType[CharSetBlocks.biomeSectionSize()];
+            biomes[layer] = new BiomeType[CharSetBlocks.BIOME_SECTION_SIZE];
         }
         BiomeType[] layerBiomes = biomes[layer];
         layerBiomes[CharSetBlocks.biomeIndex(layerBiomes.length, x, y, z)] = biome;

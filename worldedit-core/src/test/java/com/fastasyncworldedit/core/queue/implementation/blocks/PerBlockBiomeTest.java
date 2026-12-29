@@ -1,14 +1,14 @@
-package com.fastasyncworldedit.core.queue;
+package com.fastasyncworldedit.core.queue.implementation.blocks;
 
+import com.fastasyncworldedit.core.history.change.MutableBiomeChange;
 import com.fastasyncworldedit.core.history.changeset.AbstractChangeSet;
 import com.fastasyncworldedit.core.history.changeset.ChangeExchangeCoordinator;
 import com.fastasyncworldedit.core.history.changeset.FaweStreamChangeSet;
 import com.fastasyncworldedit.core.history.changeset.NullChangeSet;
-import com.fastasyncworldedit.core.history.change.MutableBiomeChange;
 import com.fastasyncworldedit.core.internal.io.FaweInputStream;
 import com.fastasyncworldedit.core.internal.io.FaweOutputStream;
-import com.fastasyncworldedit.core.queue.implementation.blocks.CharSetBlocks;
-import com.fastasyncworldedit.core.queue.implementation.blocks.ThreadUnsafeCharBlocks;
+import com.fastasyncworldedit.core.queue.IChunk;
+import com.fastasyncworldedit.core.queue.IChunkGet;
 import com.fastasyncworldedit.util.StubPlatform;
 import com.sk89q.jnbt.NBTInputStream;
 import com.sk89q.jnbt.NBTOutputStream;
@@ -25,7 +25,7 @@ import com.sk89q.worldedit.internal.Constants;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.world.World;
 import com.sk89q.worldedit.world.biome.BiomeType;
-import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
@@ -56,14 +56,24 @@ class PerBlockBiomeTest {
     private static BiomeType plains;
     private static BiomeType desert;
     private static BiomeType jungle;
-
-    private Platform registeredPlatform;
+    private static Platform platform26_4;
 
     @BeforeAll
-    static void registerBiomes() {
+    static void setUpClass() {
         plains = getOrRegisterBiome("minecraft:plains");
         desert = getOrRegisterBiome("minecraft:desert");
         jungle = getOrRegisterBiome("minecraft:jungle");
+        // Register 26.4 platform before CharSetBlocks is initialized so BIOME_SECTION_SIZE resolves to 4096
+        platform26_4 = registerPlatform(Constants.DATA_VERSION_MC_26_4, Preference.PREFERRED);
+        assertEquals(4096, CharSetBlocks.BIOME_SECTION_SIZE);
+    }
+
+    @AfterAll
+    static void tearDownClass() {
+        if (platform26_4 != null) {
+            WorldEdit.getInstance().getPlatformManager().unregister(platform26_4);
+            platform26_4 = null;
+        }
     }
 
     private static BiomeType getOrRegisterBiome(String id) {
@@ -74,9 +84,9 @@ class PerBlockBiomeTest {
         return BiomeType.REGISTRY.register(id, new BiomeType(id));
     }
 
-    private void registerPlatformWithDataVersion(int dataVersion) {
+    private static Platform registerPlatform(int dataVersion, Preference preference) {
         PlatformManager pm = WorldEdit.getInstance().getPlatformManager();
-        registeredPlatform = new StubPlatform() {
+        Platform platform = new StubPlatform() {
             @Override
             public int getDataVersion() {
                 return dataVersion;
@@ -84,24 +94,31 @@ class PerBlockBiomeTest {
 
             @Override
             public Map<Capability, Preference> getCapabilities() {
-                return Map.of(Capability.WORLD_EDITING, Preference.PREFERRED);
+                return Map.of(Capability.WORLD_EDITING, preference);
             }
         };
-        pm.register(registeredPlatform);
+        pm.register(platform);
         WorldEdit.getInstance().getEventBus().post(new PlatformsRegisteredEvent());
+        return platform;
     }
 
-    @AfterEach
-    void unregisterPlatform() {
-        if (registeredPlatform != null) {
-            WorldEdit.getInstance().getPlatformManager().unregister(registeredPlatform);
-            registeredPlatform = null;
+    @Test
+    void resolveBiomeSectionSizeMatchesDataVersion() {
+        assertEquals(4096, CharSetBlocks.resolveBiomeSectionSize());
+
+        PlatformManager pm = WorldEdit.getInstance().getPlatformManager();
+        pm.unregister(platform26_4);
+        Platform platform26_3 = registerPlatform(Constants.DATA_VERSION_MC_26_3, Preference.PREFERRED);
+        try {
+            assertEquals(64, CharSetBlocks.resolveBiomeSectionSize());
+        } finally {
+            pm.unregister(platform26_3);
+            platform26_4 = registerPlatform(Constants.DATA_VERSION_MC_26_4, Preference.PREFERRED);
         }
     }
 
     @Test
     void charSetBlocksUses4096PerSectionOn26_4() {
-        registerPlatformWithDataVersion(Constants.DATA_VERSION_MC_26_4);
         CharSetBlocks set = CharSetBlocks.newInstance(0, 0);
         try {
             set.setBiome(2, 70, 5, jungle);
@@ -135,16 +152,15 @@ class PerBlockBiomeTest {
     }
 
     @Test
-    void charSetBlocksUses64PerSectionBefore26_4() {
-        registerPlatformWithDataVersion(Constants.DATA_VERSION_MC_26_3);
+    void charSetBlocksSupports64EntrySections() {
         CharSetBlocks set = CharSetBlocks.newInstance(0, 0);
         try {
+            int layerIdx = (70 >> 4) - set.getMinSectionPosition();
+            set.biomes = new BiomeType[16][];
+            set.biomes[layerIdx] = new BiomeType[64];
             set.setBiome(6, 70, 10, desert);
 
-            BiomeType[][] biomes = set.getBiomes();
-            assertNotNull(biomes);
-            int layerIdx = (70 >> 4) - set.getMinSectionPosition();
-            assertEquals(64, biomes[layerIdx].length);
+            assertEquals(64, set.getBiomes()[layerIdx].length);
             assertEquals(desert, set.getBiomeType(6, 70, 10));
             assertEquals(desert, set.getBiomeType(4, 68, 8));
             assertNull(set.getBiomeType(0, 68, 8));
@@ -155,7 +171,6 @@ class PerBlockBiomeTest {
 
     @Test
     void abstractChangeSetRecordsExactPerBlockBiomeDiffs() {
-        registerPlatformWithDataVersion(Constants.DATA_VERSION_MC_26_4);
         CharSetBlocks set = CharSetBlocks.newInstance(0, 0);
         try {
             // Repro 1: desert at x=0..1, plains at x=2..15 -> set all to jungle
@@ -195,7 +210,6 @@ class PerBlockBiomeTest {
 
     @Test
     void abstractChangeSetRecordsHistoryWhenOnlyMinCornerMatches() {
-        registerPlatformWithDataVersion(Constants.DATA_VERSION_MC_26_4);
         CharSetBlocks set = CharSetBlocks.newInstance(0, 0);
         try {
             // Repro 2: set desert across a 4x4x4 cell where only (0,64,0) is already desert
@@ -236,7 +250,6 @@ class PerBlockBiomeTest {
 
     @Test
     void streamChangeSetRoundTripsExactBlockCoordsAndReadsLegacyStreams() throws Exception {
-        registerPlatformWithDataVersion(Constants.DATA_VERSION_MC_26_4);
         World world = mock();
         when(world.getMinY()).thenReturn(-64);
 

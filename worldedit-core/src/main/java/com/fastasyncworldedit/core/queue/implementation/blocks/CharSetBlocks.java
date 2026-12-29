@@ -35,6 +35,8 @@ public class CharSetBlocks extends CharBlocks implements IChunkSet {
             CharSetBlocks::new, Settings.settings().QUEUE.POOL
     );
 
+    static final int BIOME_SECTION_SIZE = resolveBiomeSectionSize();
+
     /**
      * @deprecated Use {@link CharSetBlocks#newInstance(int, int)}
      */
@@ -57,7 +59,6 @@ public class CharSetBlocks extends CharBlocks implements IChunkSet {
     }
 
     public BiomeType[][] biomes;
-    private int biomeSectionSize;
     public char[][] light;
     public char[][] skyLight;
     public BlockVector3ChunkMap<FaweCompoundTag> tiles;
@@ -126,18 +127,17 @@ public class CharSetBlocks extends CharBlocks implements IChunkSet {
         updateSectionIndexRange(y >> 4);
         int layer = (y >> 4) - minSectionPosition;
         if (biomes == null) {
-            biomeSectionSize = biomeSectionSize();
             biomes = new BiomeType[sectionCount][];
-            biomes[layer] = new BiomeType[biomeSectionSize];
+            biomes[layer] = new BiomeType[BIOME_SECTION_SIZE];
         } else if (biomes[layer] == null) {
-            biomes[layer] = new BiomeType[biomeSectionSize != 0 ? biomeSectionSize : (biomeSectionSize = biomeSectionSize())];
+            biomes[layer] = new BiomeType[BIOME_SECTION_SIZE];
         }
         BiomeType[] layerBiomes = biomes[layer];
         layerBiomes[biomeIndex(layerBiomes.length, x, y, z)] = biome;
         return true;
     }
 
-    static int biomeSectionSize() {
+    static int resolveBiomeSectionSize() {
         try {
             int dataVersion = WorldEdit.getInstance().getPlatformManager()
                     .queryCapability(Capability.WORLD_EDITING)
@@ -360,7 +360,6 @@ public class CharSetBlocks extends CharBlocks implements IChunkSet {
     @Override
     public IChunkSet reset() {
         biomes = null;
-        biomeSectionSize = 0;
         tiles = null;
         entities = null;
         entityRemoves = null;
