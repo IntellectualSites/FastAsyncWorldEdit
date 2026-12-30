@@ -374,7 +374,7 @@ public class FaweDelegateRegionManager {
                             BlockVector3.at(pos1.getX(), pos1.getY(), pos1.getZ()),
                             BlockVector3.at(pos2.getX(), pos2.getY(), pos2.getZ())
                     );
-                    editSession.regenerate(region);
+                    pos1World.regenerate(region, editSession);
                     editSession.flushQueue();
                 }
                 if (whenDone != null) {
