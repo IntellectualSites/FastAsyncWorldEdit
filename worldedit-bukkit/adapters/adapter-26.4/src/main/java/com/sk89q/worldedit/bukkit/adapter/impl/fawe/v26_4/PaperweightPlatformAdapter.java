@@ -400,12 +400,11 @@ public final class PaperweightPlatformAdapter extends NMSAdapter {
     }
 
     /**
-     * Write FAWE's per-section biomes into a 26.4 block-resolution container. FAWE stores one biome per 4x4x4 cell
-     * (64 per section, indexed {@code y << 4 | z << 2 | x}); each non-null cell is written to all 64 blocks it covers.
-     * Null cells are left untouched.
+     * Write FAWE's per-section biomes into a 26.4 block-resolution container (4096 entries indexed
+     * {@code y << 8 | z << 4 | x}). Null entries are left untouched.
      *
      * @param container     container to write to. Must not be shared with a live section while writing.
-     * @param sectionBiomes FAWE's 64 cell biomes for this section
+     * @param sectionBiomes FAWE's 4096 block biomes for this section
      * @param biomeRegistry biome id map
      */
     static void fillBiomeCells(
@@ -414,9 +413,9 @@ public final class PaperweightPlatformAdapter extends NMSAdapter {
             IdMap<Holder<Biome>> biomeRegistry
     ) {
         BukkitImplAdapter<?> adapter = WorldEditPlugin.getInstance().getBukkitImplAdapter();
-        for (int cellY = 0, index = 0; cellY < 4; cellY++) {
-            for (int cellZ = 0; cellZ < 4; cellZ++) {
-                for (int cellX = 0; cellX < 4; cellX++, index++) {
+        for (int y = 0, index = 0; y < 16; y++) {
+            for (int z = 0; z < 16; z++) {
+                for (int x = 0; x < 16; x++, index++) {
                     BiomeType biomeType = sectionBiomes[index];
                     if (biomeType == null) {
                         continue;
@@ -425,18 +424,9 @@ public final class PaperweightPlatformAdapter extends NMSAdapter {
                     if (biome == null) {
                         continue;
                     }
-                    int minX = cellX << 2;
-                    int minY = cellY << 2;
-                    int minZ = cellZ << 2;
-                    for (int y = minY; y < minY + 4; y++) {
-                        for (int z = minZ; z < minZ + 4; z++) {
-                            for (int x = minX; x < minX + 4; x++) {
-                                // The container is a private copy until it is swapped into the section, so skip
-                                // the threading-detector lock
-                                container.getAndSetUnchecked(x, y, z, biome);
-                            }
-                        }
-                    }
+                    // The container is a private copy until it is swapped into the section, so skip
+                    // the threading-detector lock
+                    container.getAndSetUnchecked(x, y, z, biome);
                 }
             }
         }

@@ -209,13 +209,14 @@ public class ThreadUnsafeCharBlocks implements IChunkSet, IBlocks {
 
     @Override
     public BiomeType getBiomeType(int x, int y, int z) {
-        int layer;
         if (biomes == null || (y >> 4) < minSectionPosition || (y >> 4) > maxSectionPosition) {
             return null;
-        } else if (biomes[(layer = (y >> 4) - minSectionPosition)] == null) {
+        }
+        BiomeType[] layerBiomes = biomes[(y >> 4) - minSectionPosition];
+        if (layerBiomes == null) {
             return null;
         }
-        return biomes[layer][(y & 15) >> 2 | (z >> 2) << 2 | x >> 2];
+        return layerBiomes[CharSetBlocks.biomeIndex(x, y, z)];
     }
 
     @Override
@@ -229,11 +230,11 @@ public class ThreadUnsafeCharBlocks implements IChunkSet, IBlocks {
         int layer = (y >> 4) - minSectionPosition;
         if (biomes == null) {
             biomes = new BiomeType[sectionCount][];
-            biomes[layer] = new BiomeType[64];
+            biomes[layer] = new BiomeType[CharSetBlocks.BIOME_SECTION_SIZE];
         } else if (biomes[layer] == null) {
-            biomes[layer] = new BiomeType[64];
+            biomes[layer] = new BiomeType[CharSetBlocks.BIOME_SECTION_SIZE];
         }
-        biomes[layer][(y & 12) << 2 | (z & 12) | (x & 12) >> 2] = biome;
+        biomes[layer][CharSetBlocks.biomeIndex(x, y, z)] = biome;
         return true;
     }
 
@@ -546,7 +547,7 @@ public class ThreadUnsafeCharBlocks implements IChunkSet, IBlocks {
         System.arraycopy(blocks, 0, tmpBlocks, destPos, blocks.length);
         blocks = tmpBlocks;
         if (biomes != null) {
-            BiomeType[][] tmpBiomes = new BiomeType[sectionCount][64];
+            BiomeType[][] tmpBiomes = new BiomeType[sectionCount][];
             System.arraycopy(biomes, 0, tmpBiomes, destPos, biomes.length);
             biomes = tmpBiomes;
         }
