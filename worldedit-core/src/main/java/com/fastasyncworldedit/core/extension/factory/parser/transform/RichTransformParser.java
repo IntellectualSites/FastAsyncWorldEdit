@@ -78,12 +78,10 @@ public class RichTransformParser extends FaweParser<ResettableExtent> {
                     } else {
                         throw new NoMatchException(Caption.of("fawe.error.parse.unknown-transform", pe.getFull(),
                                 TextComponent
-                                        .of("https://intellectualsites.github" +
-                                                ".io/fastasyncworldedit-documentation/transforms/transforms"
+                                        .of("https://intellectualsites.gitbook.io/fastasyncworldedit/features/transforms"
                                         )
                                         .clickEvent(ClickEvent.openUrl(
-                                                "https://intellectualsites.github" +
-                                                        ".io/fastasyncworldedit-documentation/transforms/transforms"
+                                                "https://intellectualsites.gitbook.io/fastasyncworldedit/features/transforms"
                                         ))
                         ));
                     }
@@ -95,12 +93,10 @@ public class RichTransformParser extends FaweParser<ResettableExtent> {
                     } catch (Throwable e) {
                         throw new NoMatchException(Caption.of("fawe.error.parse.unknown-transform", pe.getFull(),
                                 TextComponent
-                                        .of("https://intellectualsites.github" +
-                                                ".io/fastasyncworldedit-documentation/transforms/transforms"
+                                        .of("https://intellectualsites.gitbook.io/fastasyncworldedit/features/transforms"
                                         )
                                         .clickEvent(ClickEvent.openUrl(
-                                                "https://intellectualsites.github" +
-                                                        ".io/fastasyncworldedit-documentation/transforms/transforms"
+                                                "https://intellectualsites.gitbook.io/fastasyncworldedit/features/transforms"
                                         ))
                         ));
                     }
@@ -150,9 +146,9 @@ public class RichTransformParser extends FaweParser<ResettableExtent> {
         }
         if (union.isEmpty()) {
             throw new NoMatchException(Caption.of("fawe.error.parse.unknown-transform", input,
-                    TextComponent.of("https://intellectualsites.github.io/fastasyncworldedit-documentation/transforms/transforms"
+                    TextComponent.of("https://intellectualsites.gitbook.io/fastasyncworldedit/features/transforms"
                     ).clickEvent(ClickEvent.openUrl(
-                            "https://intellectualsites.github.io/fastasyncworldedit-documentation/transforms/transforms"
+                            "https://intellectualsites.gitbook.io/fastasyncworldedit/features/transforms"
                     ))
             ));
         } else if (union.size() == 1) {

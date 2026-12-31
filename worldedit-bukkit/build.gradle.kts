@@ -271,8 +271,8 @@ publishMods {
     displayName.set("${project.version}")
     version.set("${project.version}")
     type.set(ReleaseType.STABLE)
-    changelog.set("The changelog is available on GitHub: https://github.com/IntellectualSites/" +
-            "FastAsyncWorldEdit/releases/tag/${project.version}")
+    changelog.set(System.getenv("RELEASE_CHANGELOG")
+            ?: "The changelog is available on GitHub: https://github.com/IntellectualSites/FastAsyncWorldEdit/releases/tag/${project.version}")
 
     val common = modrinthOptions {
         accessToken = providers.environmentVariable("MODRINTH_TOKEN")
@@ -282,6 +282,7 @@ publishMods {
 
     // We publish the reobfJar twice to ensure that the modrinth download menu picks the right jar for the platform regardless
     // of minecraft version.
+    // Keep curseforge-game-versions in .github/workflows/upload-release-assets.yml in sync
     val mojmapPaperVersions = listOf("1.21.1", "1.21.4", "1.21.5", "1.21.6", "1.21.7", "1.21.8", "1.21.9", "1.21.10",
             "1.21.11", "26.1", "26.1.1", "26.1.2", "26.2", "26.3", "26.4", "26.4.1")
 
