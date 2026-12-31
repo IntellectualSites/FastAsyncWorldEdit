@@ -216,7 +216,7 @@ public class ThreadUnsafeCharBlocks implements IChunkSet, IBlocks {
         if (layerBiomes == null) {
             return null;
         }
-        return layerBiomes[CharSetBlocks.biomeIndex(layerBiomes.length, x, y, z)];
+        return layerBiomes[CharSetBlocks.biomeIndex(x, y, z)];
     }
 
     @Override
@@ -234,8 +234,7 @@ public class ThreadUnsafeCharBlocks implements IChunkSet, IBlocks {
         } else if (biomes[layer] == null) {
             biomes[layer] = new BiomeType[CharSetBlocks.BIOME_SECTION_SIZE];
         }
-        BiomeType[] layerBiomes = biomes[layer];
-        layerBiomes[CharSetBlocks.biomeIndex(layerBiomes.length, x, y, z)] = biome;
+        biomes[layer][CharSetBlocks.biomeIndex(x, y, z)] = biome;
         return true;
     }
 

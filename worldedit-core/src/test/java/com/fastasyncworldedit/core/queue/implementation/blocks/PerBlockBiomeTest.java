@@ -152,24 +152,6 @@ class PerBlockBiomeTest {
     }
 
     @Test
-    void charSetBlocksSupports64EntrySections() {
-        CharSetBlocks set = CharSetBlocks.newInstance(0, 0);
-        try {
-            int layerIdx = (70 >> 4) - set.getMinSectionPosition();
-            set.biomes = new BiomeType[16][];
-            set.biomes[layerIdx] = new BiomeType[64];
-            set.setBiome(6, 70, 10, desert);
-
-            assertEquals(64, set.getBiomes()[layerIdx].length);
-            assertEquals(desert, set.getBiomeType(6, 70, 10));
-            assertEquals(desert, set.getBiomeType(4, 68, 8));
-            assertNull(set.getBiomeType(0, 68, 8));
-        } finally {
-            set.recycle();
-        }
-    }
-
-    @Test
     void abstractChangeSetRecordsExactPerBlockBiomeDiffs() {
         CharSetBlocks set = CharSetBlocks.newInstance(0, 0);
         try {

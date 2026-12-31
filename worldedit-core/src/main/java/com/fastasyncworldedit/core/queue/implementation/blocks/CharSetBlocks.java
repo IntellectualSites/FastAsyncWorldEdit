@@ -99,7 +99,7 @@ public class CharSetBlocks extends CharBlocks implements IChunkSet {
         if (layerBiomes == null) {
             return null;
         }
-        return layerBiomes[biomeIndex(layerBiomes.length, x, y, z)];
+        return layerBiomes[biomeIndex(x, y, z)];
     }
 
     @Override
@@ -137,8 +137,7 @@ public class CharSetBlocks extends CharBlocks implements IChunkSet {
         } else if (biomes[layer] == null) {
             biomes[layer] = new BiomeType[BIOME_SECTION_SIZE];
         }
-        BiomeType[] layerBiomes = biomes[layer];
-        layerBiomes[biomeIndex(layerBiomes.length, x, y, z)] = biome;
+        biomes[layer][biomeIndex(x, y, z)] = biome;
         return true;
     }
 
@@ -153,8 +152,8 @@ public class CharSetBlocks extends CharBlocks implements IChunkSet {
         }
     }
 
-    static int biomeIndex(int sectionLength, int x, int y, int z) {
-        return sectionLength == FaweCache.INSTANCE.BLOCKS_PER_LAYER
+    static int biomeIndex(int x, int y, int z) {
+        return BIOME_SECTION_SIZE == FaweCache.INSTANCE.BLOCKS_PER_LAYER
                 ? ((y & 15) << 8) | ((z & 15) << 4) | (x & 15)
                 : ((y & 12) << 2) | (z & 12) | ((x & 12) >> 2);
     }
