@@ -334,7 +334,8 @@ public final class BlockTypes {
     @Nullable
     public static final BlockType BRICKS = get("minecraft:bricks");
     @Nullable
-    public static final BlockType BROWN_BANNER = get("minecraft:brown_banner");
+    public static final BlockType BRITTLE_ICE = get("minecraft:brittle_ice");
+    @Nullable public static final BlockType BROWN_BANNER = get("minecraft:brown_banner");
     @Nullable
     public static final BlockType BROWN_BED = get("minecraft:brown_bed");
     @Nullable
@@ -396,7 +397,11 @@ public final class BlockTypes {
     @Nullable
     public static final BlockType CALCITE = get("minecraft:calcite");
     @Nullable
-    public static final BlockType CALIBRATED_SCULK_SENSOR = get("minecraft:calibrated_sculk_sensor");
+    public static final BlockType CALCITE_PILLAR = get("minecraft:calcite_pillar");
+    @Nullable public static final BlockType CALCITE_SLAB = get("minecraft:calcite_slab");
+    @Nullable public static final BlockType CALCITE_STAIRS = get("minecraft:calcite_stairs");
+    @Nullable public static final BlockType CALCITE_WALL = get("minecraft:calcite_wall");
+    @Nullable public static final BlockType CALIBRATED_SCULK_SENSOR = get("minecraft:calibrated_sculk_sensor");
     @Nullable
     public static final BlockType CAMPFIRE = get("minecraft:campfire");
     @Nullable
@@ -472,6 +477,7 @@ public final class BlockTypes {
     public static final BlockType CHISELED_DEEPSLATE = get("minecraft:chiseled_deepslate");
     @Nullable
     public static final BlockType CHISELED_NETHER_BRICKS = get("minecraft:chiseled_nether_bricks");
+    @Nullable public static final BlockType CHISELED_PACKED_ICE = get("minecraft:chiseled_packed_ice");
     @Nullable
     public static final BlockType CHISELED_POLISHED_BLACKSTONE = get("minecraft:chiseled_polished_blackstone");
     @Nullable
@@ -482,6 +488,7 @@ public final class BlockTypes {
     public static final BlockType CHISELED_RESIN_BRICKS = get("minecraft:chiseled_resin_bricks");
     @Nullable
     public static final BlockType CHISELED_SANDSTONE = get("minecraft:chiseled_sandstone");
+    @Nullable public static final BlockType CHISELED_SOULSHALE = get("minecraft:chiseled_soulshale");
     @Nullable
     public static final BlockType CHISELED_STONE_BRICKS = get("minecraft:chiseled_stone_bricks");
     @Nullable
@@ -1065,7 +1072,9 @@ public final class BlockTypes {
     @Nullable
     public static final BlockType ICE = get("minecraft:ice");
     @Nullable
-    public static final BlockType INFESTED_CHISELED_STONE_BRICKS = get("minecraft:infested_chiseled_stone_bricks");
+    public static final BlockType ICE_CRYSTAL = get("minecraft:ice_crystal");
+    @Nullable public static final BlockType ICICLE = get("minecraft:icicle");
+    @Nullable public static final BlockType INFESTED_CHISELED_STONE_BRICKS = get("minecraft:infested_chiseled_stone_bricks");
     @Nullable
     public static final BlockType INFESTED_COBBLESTONE = get("minecraft:infested_cobblestone");
     @Nullable
@@ -1548,6 +1557,10 @@ public final class BlockTypes {
     public static final BlockType OXIDIZED_LIGHTNING_ROD = get("minecraft:oxidized_lightning_rod");
     @Nullable
     public static final BlockType PACKED_ICE = get("minecraft:packed_ice");
+    @Nullable public static final BlockType PACKED_ICE_BRICK_SLAB = get("minecraft:packed_ice_brick_slab");
+    @Nullable public static final BlockType PACKED_ICE_BRICK_STAIRS = get("minecraft:packed_ice_brick_stairs");
+    @Nullable public static final BlockType PACKED_ICE_BRICK_WALL = get("minecraft:packed_ice_brick_wall");
+    @Nullable public static final BlockType PACKED_ICE_BRICKS = get("minecraft:packed_ice_bricks");
     @Nullable
     public static final BlockType PACKED_MUD = get("minecraft:packed_mud");
     @Nullable
@@ -1687,7 +1700,15 @@ public final class BlockTypes {
     @Nullable
     public static final BlockType POLISHED_BLACKSTONE_WALL = get("minecraft:polished_blackstone_wall");
     @Nullable
-    public static final BlockType POLISHED_CINNABAR = get("minecraft:polished_cinnabar");
+    public static final BlockType POLISHED_CALCITE = get("minecraft:polished_calcite");
+    @Nullable public static final BlockType POLISHED_CALCITE_BRICK_SLAB = get("minecraft:polished_calcite_brick_slab");
+    @Nullable public static final BlockType POLISHED_CALCITE_BRICK_STAIRS = get("minecraft:polished_calcite_brick_stairs");
+    @Nullable public static final BlockType POLISHED_CALCITE_BRICK_WALL = get("minecraft:polished_calcite_brick_wall");
+    @Nullable public static final BlockType POLISHED_CALCITE_BRICKS = get("minecraft:polished_calcite_bricks");
+    @Nullable public static final BlockType POLISHED_CALCITE_SLAB = get("minecraft:polished_calcite_slab");
+    @Nullable public static final BlockType POLISHED_CALCITE_STAIRS = get("minecraft:polished_calcite_stairs");
+    @Nullable public static final BlockType POLISHED_CALCITE_WALL = get("minecraft:polished_calcite_wall");
+    @Nullable public static final BlockType POLISHED_CINNABAR = get("minecraft:polished_cinnabar");
     @Nullable
     public static final BlockType POLISHED_CINNABAR_SLAB = get("minecraft:polished_cinnabar_slab");
     @Nullable
@@ -2119,6 +2140,10 @@ public final class BlockTypes {
     public static final BlockType SNOW = get("minecraft:snow");
     @Nullable
     public static final BlockType SNOW_BLOCK = get("minecraft:snow_block");
+    @Nullable public static final BlockType SNOW_BRICK_SLAB = get("minecraft:snow_brick_slab");
+    @Nullable public static final BlockType SNOW_BRICK_STAIRS = get("minecraft:snow_brick_stairs");
+    @Nullable public static final BlockType SNOW_BRICK_WALL = get("minecraft:snow_brick_wall");
+    @Nullable public static final BlockType SNOW_BRICKS = get("minecraft:snow_bricks");
     @Nullable
     public static final BlockType SOUL_CAMPFIRE = get("minecraft:soul_campfire");
     @Nullable

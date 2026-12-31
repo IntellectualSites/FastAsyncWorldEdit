@@ -122,7 +122,8 @@ public final class BiomeTypes {
     @Nullable
     public static final BiomeType GROVE = get("minecraft:grove");
     @Nullable
-    public static final BiomeType ICE_SPIKES = get("minecraft:ice_spikes");
+    public static final BiomeType ICE_CAVES = get("minecraft:ice_caves");
+    @Nullable public static final BiomeType ICE_SPIKES = get("minecraft:ice_spikes");
     @Nullable
     public static final BiomeType JAGGED_PEAKS = get("minecraft:jagged_peaks");
     @Nullable
