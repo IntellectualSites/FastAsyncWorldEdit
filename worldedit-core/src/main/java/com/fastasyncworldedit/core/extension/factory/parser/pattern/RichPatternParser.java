@@ -80,11 +80,11 @@ public class RichPatternParser extends FaweParser<Pattern> {
                         throw new SuggestInputParseException(
                                 new NoMatchException(Caption.of("fawe.error.parse.unknown-pattern", full,
                                         TextComponent
-                                                .of("https://intellectualsites.github.io/fastasyncworldedit-documentation/patterns/patterns"
+                                                .of("https://intellectualsites.gitbook.io/fastasyncworldedit/features/patterns"
                                                 )
                                                 .clickEvent(
                                                         ClickEvent.openUrl(
-                                                                "https://intellectualsites.github.io/fastasyncworldedit-documentation/patterns/patterns"
+                                                                "https://intellectualsites.gitbook.io/fastasyncworldedit/features/patterns"
                                                         ))
                                 )),
                                 () -> {
@@ -129,11 +129,11 @@ public class RichPatternParser extends FaweParser<Pattern> {
                                 } catch (NoMatchException e) {
                                     throw new NoMatchException(Caption.of("fawe.error.parse.unknown-pattern", full,
                                             TextComponent
-                                                    .of("https://intellectualsites.github.io/fastasyncworldedit-documentation/patterns/patterns"
+                                                    .of("https://intellectualsites.gitbook.io/fastasyncworldedit/features/patterns"
                                                     )
                                                     .clickEvent(
                                                             com.sk89q.worldedit.util.formatting.text.event.ClickEvent.openUrl(
-                                                                    "https://intellectualsites.github.io/fastasyncworldedit-documentation/patterns/patterns"
+                                                                    "https://intellectualsites.gitbook.io/fastasyncworldedit/features/patterns"
                                                             ))
                                     ));
                                 }

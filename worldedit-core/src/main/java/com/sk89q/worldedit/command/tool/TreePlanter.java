@@ -24,10 +24,11 @@ import com.sk89q.worldedit.EditSession;
 import com.sk89q.worldedit.LocalConfiguration;
 import com.sk89q.worldedit.LocalSession;
 import com.sk89q.worldedit.MaxChangedBlocksException;
+import com.sk89q.worldedit.WorldEditException;
 import com.sk89q.worldedit.entity.Player;
 import com.sk89q.worldedit.extension.platform.Actor;
 import com.sk89q.worldedit.extension.platform.Platform;
-import com.sk89q.worldedit.math.BlockVector3;
+import com.sk89q.worldedit.function.generator.TreeGenerator;
 import com.sk89q.worldedit.util.Direction;
 import com.sk89q.worldedit.util.Location;
 import com.sk89q.worldedit.world.generation.TreeType;
@@ -62,21 +63,15 @@ public class TreePlanter implements BlockTool {
 
         try (EditSession editSession = session.createEditSession(player, null)) {
             try {
-                boolean successful = false;
-
-                final BlockVector3 pos = clicked.toVector().add(0, 1, 0).toBlockPoint();
-                for (int i = 0; i < 10; i++) {
-                    if (player.getWorld().generateTree(treeType, editSession, pos)) {
-                        successful = true;
-                        break;
-                    }
-                }
+                boolean successful = new TreeGenerator(editSession, treeType).apply(clicked.toVector().toBlockPoint());
 
                 if (!successful) {
                     player.print(Caption.of("worldedit.tool.tree.obstructed"));
                 }
             } catch (MaxChangedBlocksException e) {
                 player.print(Caption.of("worldedit.tool.max-block-changes"));
+            } catch (WorldEditException ignored) {
+                // This should never happen
             } finally {
                 session.remember(editSession);
             }

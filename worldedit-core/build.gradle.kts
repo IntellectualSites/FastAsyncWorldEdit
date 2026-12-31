@@ -66,7 +66,9 @@ dependencies {
 }
 
 tasks.test {
+    inputs.dir(rootProject.file("translations")) // checked by TranslationsTest
     maxHeapSize = "1G"
+    jvmArgs("--add-modules=jdk.incubator.vector")
 }
 
 tasks.compileJava {

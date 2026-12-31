@@ -1,28 +1,23 @@
 name: Upload release assets
 on:
   release:
-    types: [published]
+    types: [ published ]
 jobs:
   upload_asset:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v7
-      - name: Validate Gradle Wrapper
-        uses: gradle/actions/wrapper-validation@v6
-      - name: Setup Java
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          cache: gradle
-          java-version: 25
-      - name: Clean Build
-        run: ./gradlew clean build --no-daemon
-      - name: Upload Release Assets
-        uses: AButler/upload-release-assets@v4.0.0
-        with:
-          files: 'worldedit-bukkit/build/libs/FastAsyncWorldEdit-Paper-*.jar'
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-          release-tag: ${{ github.event.release.tag_name }}
-    outputs:
-      tag: ${{ github.event.release.tag_name }}
+    permissions:
+      contents: write
+    uses: IntellectualSites/.github/.github/workflows/upload-release-assets.yml@main
+    with:
+      files: 'worldedit-bukkit/build/libs/FastAsyncWorldEdit-Paper-*.jar'
+      modrinth-tasks: publishMods
+      curseforge-project-id: '103525'
+      curseforge-file: 'worldedit-bukkit/build/libs/FastAsyncWorldEdit-Paper-${{ github.event.release.tag_name }}.jar'
+      # https://minecraft.curseforge.com/api/game/versions?token=redacted
+      # We have a public version on https://github.com/IntellectualSites/CurseForge-version-identifier
+      # gameVersionTypeID: 1 (Bukkit plugins), keep in sync with mojmapPaperVersions in worldedit-bukkit/build.gradle.kts
+      # In order: 1.21.1, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.8, 1.21.9, 1.21.10, 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3
+      curseforge-game-versions: '12735,12738,12988,13473,13574,13683,13933,13966,14417,16083,16084,16085,16500,17046'
+      curseforge-display-name: FastAsyncWorldEdit ${{ github.event.release.tag_name }}
+    secrets:
+      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+      CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
