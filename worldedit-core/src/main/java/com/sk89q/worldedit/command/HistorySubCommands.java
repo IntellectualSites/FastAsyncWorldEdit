@@ -387,7 +387,10 @@ public class HistorySubCommands {
             return;
         }
         if (other == null && radius == 0 && timeDiff == 0) {
-            throw new InsufficientArgumentsException(Caption.of("fawe.error.invalid-user"));
+            throw new InsufficientArgumentsException(Caption.of(
+                    "fawe.error.command.syntax",
+                    "//history find [-u <user>] -r <radius> -t <time> [-p <page>]"
+            ));
         }
         checkCommandArgument(radius > 0, Caption.of("fawe.error.radius-too-small"));
         checkCommandArgument(timeDiff > 0, Caption.of("fawe.error.time-too-less"));
@@ -473,7 +476,7 @@ public class HistorySubCommands {
     )
     public void list(
             Player player, LocalSession session, RollbackDatabase database, Arguments arguments,
-            @Arg(desc = "Player uuid/name")
+            @Arg(desc = "Player uuid/name", def = "me")
                     UUID other,
             @ArgFlag(name = 'p', desc = "Page to view.", def = "")
                     Integer page

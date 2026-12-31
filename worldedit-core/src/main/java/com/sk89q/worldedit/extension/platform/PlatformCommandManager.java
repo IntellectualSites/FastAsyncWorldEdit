@@ -20,6 +20,8 @@
 package com.sk89q.worldedit.extension.platform;
 
 import com.fastasyncworldedit.core.Fawe;
+import com.fastasyncworldedit.core.command.argument.FlagSuggestionProvider;
+import com.fastasyncworldedit.core.command.argument.UUIDConverter;
 import com.fastasyncworldedit.core.configuration.Caption;
 import com.fastasyncworldedit.core.configuration.Settings;
 import com.fastasyncworldedit.core.extension.platform.binding.Bindings;
@@ -155,6 +157,7 @@ import org.enginehub.piston.inject.MemoizingValueAccess;
 import org.enginehub.piston.inject.MergedValueAccess;
 import org.enginehub.piston.part.SubCommandPart;
 import org.enginehub.piston.suggestion.Suggestion;
+import org.enginehub.piston.suggestion.SuggestionProvider;
 import org.enginehub.piston.util.ValueProvider;
 
 import javax.annotation.Nonnull;
@@ -284,6 +287,7 @@ public final class PlatformCommandManager {
         registerBindings(new ConsumeBindings(worldEdit, this));
         registerBindings(new PrimitiveBindings(worldEdit));
         registerBindings(new ProvideBindings(worldEdit));
+        UUIDConverter.register(worldEdit, commandManager);
         //FAWE end
     }
 
@@ -359,10 +363,22 @@ public final class PlatformCommandManager {
             CommandRegistration<CI> registration, CI instance,
             Consumer<CommandManager> additionalConfig
     ) {
+        registerSubCommands(name, aliases, desc, registration, instance, additionalConfig, null);
+    }
+
+    private <CI> void registerSubCommands(
+            String name, List<String> aliases, String desc,
+            CommandRegistration<CI> registration, CI instance,
+            Consumer<CommandManager> additionalConfig,
+            @Nullable SuggestionProvider suggester
+    ) {
         commandManager.register(name, cmd -> {
             cmd.aliases(aliases);
             cmd.description(TextComponent.of(desc));
             cmd.action(Command.Action.NULL_ACTION);
+            if (suggester != null) {
+                cmd.suggester(suggester);
+            }
 
             CommandManager manager = commandManagerService.newCommandManager();
             this.registration.register(
@@ -534,7 +550,10 @@ public final class PlatformCommandManager {
                     ImmutableList.of("/frb"),
                     "Manage your history",
                     HistorySubCommandsRegistration.builder(),
-                    new HistorySubCommands(history)
+                    new HistorySubCommands(history),
+                    m -> {
+                    },
+                    FlagSuggestionProvider.getInstance()
             );
             //FAWE end
             this.registration.register(

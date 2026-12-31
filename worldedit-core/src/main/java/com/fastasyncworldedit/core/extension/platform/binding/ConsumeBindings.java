@@ -152,8 +152,10 @@ public class ConsumeBindings extends Bindings {
     public void neverPreload(Actor actor, InjectedValueAccess context) {
     }
 
-    @Binding
     public UUID playerUUID(Actor actor, String argument) {
+        if (argument == null || argument.isEmpty()) {
+            throw new InputParseException(Caption.of("fawe.error.player.not.found", TextComponent.of("")));
+        }
         if (argument.equals("me")) {
             return actor.getUniqueId();
         }
@@ -165,7 +167,11 @@ public class ConsumeBindings extends Bindings {
         }
         UUID uuid;
         if (argument.length() > 16) {
-            uuid = UUID.fromString(argument);
+            try {
+                uuid = UUID.fromString(argument);
+            } catch (IllegalArgumentException e) {
+                throw new InputParseException(Caption.of("fawe.error.player.not.found", TextComponent.of(argument)));
+            }
         } else {
             uuid = Fawe.platform().getUUID(argument);
         }
