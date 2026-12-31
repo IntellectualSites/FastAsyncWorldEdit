@@ -259,6 +259,14 @@ class PerBlockBiomeTest {
         cs.addBiomeChange(100001, 319, -99999, jungle, desert);
         cs.close();
 
+        // Verify .bio header writes magic, version, and current MC DataVersion
+        try (FaweInputStream headerIn = cs.getBiomeIS()) {
+            assertNotNull(headerIn);
+            assertEquals(Integer.MIN_VALUE, headerIn.readInt());
+            assertEquals(1, headerIn.readUnsignedByte());
+            assertEquals(Constants.DATA_VERSION_MC_26_4, headerIn.readInt());
+        }
+
         List<String> undone = new ArrayList<>();
         Extent extent = mock();
         doAnswer(inv -> {
