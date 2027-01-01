@@ -164,9 +164,9 @@ public class BlockTransformExtent extends ResettableExtent {
 
     private static long[] getDirections(AbstractProperty<?> property) {
         if (property instanceof final DirectionalProperty dir) {
-            return adapt(dir.getValues().toArray(new Direction[0]));
+            return adapt(dir.values().toArray(new Direction[0]));
         } else {
-            List<?> values = property.getValues();
+            List<?> values = property.values();
             PropertyKey key = property.getKey();
             switch (key.getName().toLowerCase()) {
                 case "half": {
@@ -183,11 +183,11 @@ public class BlockTransformExtent extends ResettableExtent {
                     return adapt(directions.toArray(new Direction[0]));
                 }
                 case "axis": {
-                    return switch (property.getValues().size()) {
+                    return switch (property.values().size()) {
                         case 3 -> adapt(combine(EAST, WEST), combine(UP, DOWN), combine(SOUTH, NORTH));
                         case 2 -> adapt(combine(EAST, WEST), combine(SOUTH, NORTH));
                         default -> {
-                            LOGGER.error("Invalid {} {}", property.getName(), property.getValues());
+                            LOGGER.error("Invalid {} {}", property.name(), property.values());
                             yield null;
                         }
                     };
@@ -396,7 +396,7 @@ public class BlockTransformExtent extends ResettableExtent {
         if (directional.contains(property.getKey())) {
             return true;
         }
-        List<?> values = property.getValues();
+        List<?> values = property.values();
         return (values.contains("top") || values.contains("left"));
     }
 
@@ -459,7 +459,7 @@ public class BlockTransformExtent extends ResettableExtent {
                             LOGGER.warn(String.format(
                                     "Index outside direction array length found for block:{%s} property:{%s}",
                                     state.getBlockType().id(),
-                                    property.getName()
+                                    property.name()
                             ));
                         }
                         continue;

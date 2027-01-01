@@ -22,7 +22,9 @@ package com.sk89q.worldedit.registry.state;
 import javax.annotation.Nullable;
 import java.util.List;
 
+//FAWE start - Retain indexed property implementation for packed block states
 public class BooleanProperty extends AbstractProperty<Boolean> {
+//FAWE end
 
     //FAWE start
     private final int defaultIndex;
@@ -63,8 +65,8 @@ public class BooleanProperty extends AbstractProperty<Boolean> {
     @Override
     public Boolean getValueFor(String string) {
         boolean val = Boolean.parseBoolean(string);
-        if (!getValues().contains(val)) {
-            throw new IllegalArgumentException("Invalid boolean value: " + string + ". Must be in " + getValues().toString());
+        if (!values().contains(val)) {
+            throw new IllegalArgumentException("Invalid boolean value: " + string + ". Must be in " + values().toString());
         }
         return val;
     }
