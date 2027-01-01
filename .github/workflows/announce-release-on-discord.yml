@@ -1,0 +1,15 @@
+name: Announce release on discord
+on:
+  release:
+    types: [ published ]
+jobs:
+  send_announcement:
+    uses: IntellectualSites/.github/.github/workflows/announce-release-on-discord.yml@main
+    with:
+      name: FastAsyncWorldEdit
+      emoji: "<:fawe:730750370984493106>"
+      roles: "<@&525015715300900875> <@&706463154804097105> <@&671372968462516240>"
+      download: "[Modrinth](<https://modrinth.com/plugin/fastasyncworldedit/version/${{ github.event.release.tag_name }}>) or [CurseForge](<https://www.curseforge.com/minecraft/bukkit-plugins/fawe>)"
+      avatar: https://raw.githubusercontent.com/IntellectualSites/.github/main/assets/logos/FastAsyncWorldEdit.png
+    secrets:
+      DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
