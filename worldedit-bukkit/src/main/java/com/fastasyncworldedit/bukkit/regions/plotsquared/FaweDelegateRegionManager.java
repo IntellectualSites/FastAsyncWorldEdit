@@ -3,7 +3,6 @@ package com.fastasyncworldedit.bukkit.regions.plotsquared;
 import com.fastasyncworldedit.core.FaweAPI;
 import com.fastasyncworldedit.core.extent.processor.lighting.RelightMode;
 import com.fastasyncworldedit.core.util.TaskManager;
-import com.plotsquared.core.configuration.Settings;
 import com.plotsquared.core.generator.HybridPlotManager;
 import com.plotsquared.core.generator.HybridPlotWorld;
 import com.plotsquared.core.location.Location;
@@ -105,94 +104,87 @@ public class FaweDelegateRegionManager {
                         .changeSetNull()
                         .build();
 
-                if (!hybridPlotWorld.PLOT_SCHEMATIC || !Settings.Schematics.PASTE_ON_TOP) {
-                    final BlockType bedrock;
-                    final BlockType air = BlockTypes.AIR;
-                    if (hybridPlotWorld.PLOT_BEDROCK) {
-                        bedrock = BlockTypes.BEDROCK;
-                    } else {
-                        bedrock = air;
-                    }
-
-                    final Pattern filling = hybridPlotWorld.MAIN_BLOCK.toPattern();
-                    final Pattern plotfloor = hybridPlotWorld.TOP_BLOCK.toPattern();
-                    final BiomeType biome = hybridPlotWorld.getPlotBiome();
-
-                    BlockVector3 pos1 = plot.getBottomAbs().getBlockVector3();
-                    BlockVector3 pos2 = pos1.add(BlockVector3.at(
-                            hybridPlotWorld.PLOT_WIDTH - 1,
-                            hybridPlotWorld.getMaxGenHeight(),
-                            hybridPlotWorld.PLOT_WIDTH - 1
-                    ));
-
-                    if (hybridPlotWorld.PLOT_BEDROCK) {
-                        Region bedrockRegion = new CuboidRegion(pos1, pos2.withY(hybridPlotWorld.getMinGenHeight()));
-                        editSession.setBlocks(bedrockRegion, bedrock);
-                    }
-
-                    Region fillingRegion = new CuboidRegion(
-                            pos1.withY(hybridPlotWorld.getMinGenHeight() + 1),
-                            pos2.withY(hybridPlotWorld.PLOT_HEIGHT - 1)
-                    );
-                    Region floorRegion = new CuboidRegion(
-                            pos1.withY(hybridPlotWorld.PLOT_HEIGHT),
-                            pos2.withY(hybridPlotWorld.PLOT_HEIGHT)
-                    );
-                    Region airRegion = new CuboidRegion(
-                            pos1.withY(hybridPlotWorld.PLOT_HEIGHT + 1),
-                            pos2.withY(hybridPlotWorld.getMaxGenHeight())
-                    );
-
-                    editSession.setBlocks(fillingRegion, filling);
-                    editSession.setBlocks(floorRegion, plotfloor);
-                    editSession.setBlocks(airRegion, air);
-
-                    if (hybridPlotWorld.getMinBuildHeight() < hybridPlotWorld.getMinGenHeight()) {
-                        Region underneath = new CuboidRegion(
-                                pos1.withY(hybridPlotWorld.getMinBuildHeight()),
-                                pos2.withY(hybridPlotWorld.getMinGenHeight())
-                        );
-                        editSession.setBlocks(underneath, air);
-                    }
-                    if (hybridPlotWorld.getMaxGenHeight() < hybridPlotWorld.getMaxBuildHeight() - 1) {
-                        Region onTop = new CuboidRegion(
-                                pos1.withY(hybridPlotWorld.getMaxGenHeight()),
-                                pos2.withY(hybridPlotWorld.getMaxBuildHeight() - 1)
-                        );
-                        editSession.setBlocks(onTop, air);
-                    }
-
-                    FlatRegionFunction replace = new BiomeReplace(editSession, biome);
-                    FlatRegionVisitor visitor = new FlatRegionVisitor((CuboidRegion) floorRegion, replace, editSession);
-                    Operations.completeLegacy(visitor);
+                final BlockType bedrock;
+                final BlockType air = BlockTypes.AIR;
+                if (hybridPlotWorld.PLOT_BEDROCK) {
+                    bedrock = BlockTypes.BEDROCK;
+                } else {
+                    bedrock = air;
                 }
 
+                final Pattern filling = hybridPlotWorld.MAIN_BLOCK.toPattern();
+                final Pattern plotfloor = hybridPlotWorld.TOP_BLOCK.toPattern();
+                final BiomeType biome = hybridPlotWorld.getPlotBiome();
+
+                BlockVector3 pos1 = plot.getBottomAbs().getBlockVector3();
+                BlockVector3 pos2 = pos1.add(BlockVector3.at(
+                        hybridPlotWorld.PLOT_WIDTH - 1,
+                        hybridPlotWorld.getMaxGenHeight(),
+                        hybridPlotWorld.PLOT_WIDTH - 1
+                ));
+
+                if (hybridPlotWorld.PLOT_BEDROCK) {
+                    Region bedrockRegion = new CuboidRegion(pos1, pos2.withY(hybridPlotWorld.getMinGenHeight()));
+                    editSession.setBlocks(bedrockRegion, bedrock);
+                }
+
+                Region fillingRegion = new CuboidRegion(
+                        pos1.withY(hybridPlotWorld.getMinGenHeight() + 1),
+                        pos2.withY(hybridPlotWorld.PLOT_HEIGHT - 1)
+                );
+                Region floorRegion = new CuboidRegion(
+                        pos1.withY(hybridPlotWorld.PLOT_HEIGHT),
+                        pos2.withY(hybridPlotWorld.PLOT_HEIGHT)
+                );
+                Region airRegion = new CuboidRegion(
+                        pos1.withY(hybridPlotWorld.PLOT_HEIGHT + 1),
+                        pos2.withY(hybridPlotWorld.getMaxGenHeight())
+                );
+
+                editSession.setBlocks(fillingRegion, filling);
+                editSession.setBlocks(floorRegion, plotfloor);
+                editSession.setBlocks(airRegion, air);
+
+                if (hybridPlotWorld.getMinBuildHeight() < hybridPlotWorld.getMinGenHeight()) {
+                    Region underneath = new CuboidRegion(
+                            pos1.withY(hybridPlotWorld.getMinBuildHeight()),
+                            pos2.withY(hybridPlotWorld.getMinGenHeight())
+                    );
+                    editSession.setBlocks(underneath, air);
+                }
+                if (hybridPlotWorld.getMaxGenHeight() < hybridPlotWorld.getMaxBuildHeight() - 1) {
+                    Region onTop = new CuboidRegion(
+                            pos1.withY(hybridPlotWorld.getMaxGenHeight()),
+                            pos2.withY(hybridPlotWorld.getMaxBuildHeight() - 1)
+                    );
+                    editSession.setBlocks(onTop, air);
+                }
+
+                FlatRegionFunction replace = new BiomeReplace(editSession, biome);
+                FlatRegionVisitor visitor = new FlatRegionVisitor((CuboidRegion) floorRegion, replace, editSession);
+                Operations.completeLegacy(visitor);
+
                 if (hybridPlotWorld.PLOT_SCHEMATIC) {
-                    // We cannot reuse the editsession
-                    EditSession scheditsession = !Settings.Schematics.PASTE_ON_TOP ? editSession :
-                            WorldEdit.getInstance().newEditSessionBuilder().world(world)
-                                    .checkMemory(false)
-                                    .fastMode(true)
-                                    .limitUnlimited()
-                                    .changeSetNull()
-                                    .build();
                     File schematicFile = new File(hybridPlotWorld.getSchematicRoot(), "plot.schem");
                     if (!schematicFile.exists()) {
                         schematicFile = new File(hybridPlotWorld.getSchematicRoot(), "plot.schematic");
                     }
-                    BlockVector3 to = plot.getBottomAbs().getBlockVector3().withY(hybridPlotWorld.getPlotYStart());
                     try {
                         Clipboard clip = ClipboardFormats
                                 .findByFile(schematicFile)
                                 .getReader(new FileInputStream(schematicFile))
                                 .read();
                         clip.setOrigin(clip.getRegion().getMinimumPoint());
-                        clip.paste(scheditsession, to, true, true, true);
+                        // Center the schematic like PlotSquared does when generating the plot
+                        BlockVector3 to = pos1.add(
+                                (hybridPlotWorld.PLOT_WIDTH - clip.getWidth()) / 2,
+                                0,
+                                (hybridPlotWorld.PLOT_WIDTH - clip.getLength()) / 2
+                        ).withY(hybridPlotWorld.getPlotYStart());
+                        clip.paste(editSession, to, true, true, true);
                     } catch (IOException e) {
                         e.printStackTrace();
                     }
-                    // Be verbose in editsession flushing
-                    scheditsession.flushQueue();
                 }
 
                 editSession.flushQueue();
