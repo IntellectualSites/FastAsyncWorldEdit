@@ -83,6 +83,7 @@ public interface HeightMap {
         int centerX = pos.x();
         int centerZ = pos.z();
         int centerY = pos.y();
+        int startY = pos.y();
         int[] oldData = new int[diameter * diameter];
         int[] newData = new int[oldData.length];
         if (layers) { // Pixel accuracy
@@ -91,8 +92,6 @@ public interface HeightMap {
         }
         if (towards) {
             double sizePowInv = 1d / Math.pow(size, yscale);
-            int targetY = pos.y();
-            int tmpY = targetY;
             for (int x = -size; x <= size; x++) {
                 int xx = centerX + x;
                 for (int z = -size; z <= size; z++) {
@@ -106,9 +105,9 @@ public interface HeightMap {
                     };
                     int height;
                     if (layers) {
-                        height = tmpY = session.getNearestSurfaceLayer(xx, zz, tmpY, minY, maxY);
+                        height = session.getNearestSurfaceLayer(xx, zz, startY, minY, maxY);
                     } else {
-                        height = tmpY = session.getNearestSurfaceTerrainBlock(xx, zz, tmpY, minY, maxY);
+                        height = session.getNearestSurfaceTerrainBlock(xx, zz, startY, minY, maxY);
                         if (height < minY) {
                             continue;
                         }
@@ -119,7 +118,7 @@ public interface HeightMap {
                         continue;
                     }
                     double raisePow = Math.pow(raise, yscale);
-                    int diff = targetY - height;
+                    int diff = startY - height;
                     double raiseScaled = diff * (raisePow * sizePowInv);
                     double raiseScaledAbs = Math.abs(raiseScaled);
                     int random =
@@ -132,7 +131,6 @@ public interface HeightMap {
                 }
             }
         } else {
-            int height = pos.y();
             for (int x = -size; x <= size; x++) {
                 int xx = centerX + x;
                 for (int z = -size; z <= size; z++) {
@@ -144,10 +142,11 @@ public interface HeightMap {
                         case 2 -> getHeight(-x, -z);
                         case 3 -> getHeight(-z, -x);
                     };
+                    int height;
                     if (layers) {
-                        height = session.getNearestSurfaceLayer(xx, zz, height, minY, maxY);
+                        height = session.getNearestSurfaceLayer(xx, zz, startY, minY, maxY);
                     } else {
-                        height = session.getNearestSurfaceTerrainBlock(xx, zz, height, minY, maxY);
+                        height = session.getNearestSurfaceTerrainBlock(xx, zz, startY, minY, maxY);
                         if (height < minY) {
                             continue;
                         }
