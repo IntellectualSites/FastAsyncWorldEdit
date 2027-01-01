@@ -558,15 +558,15 @@ public class BrushCommands {
     }
 
     @Command(name = "image",
-            desc = "Use a height map to paint a surface",
-            descFooter = "Use a height map to paint any surface.\n")
+            desc = "Paint an image onto a surface",
+            descFooter = "Paint the colors of an image onto any surface.\n")
     @CommandPermissions("worldedit.brush.image")
     public void imageBrush(
             LocalSession session,
             InjectedValueAccess context,
-            @Arg(desc = "Image URL (imgur only)") String imageURL,
+            @Arg(desc = "Image URL (the host must be allowed in the config)") String imageURL,
             @Arg(desc = "The size of the brush", def = "5") Expression radius,
-            @Arg(def = "1", desc = "scale height") double yscale,
+            @Arg(def = "1", desc = "Scale the opacity of the image") double yscale,
             @Switch(name = 'a', desc = "Use image Alpha") boolean alpha,
             @Switch(name = 'f', desc = "Blend the image with existing terrain") boolean fadeOut
     )
@@ -765,13 +765,13 @@ public class BrushCommands {
     @CommandPermissions("worldedit.brush.scattercommand")
     public void scatterCommandBrush(
             Player player, InjectedValueAccess context,
-            @Arg(desc = "The minimum distance between each point")
+            @Arg(desc = "The radius of the area to scatter the points in")
                     Expression radius,
-            @Arg(desc = "double", def = "1")
+            @Arg(desc = "The number of points", def = "1")
                     double points,
-            @Arg(desc = "double", def = "1")
+            @Arg(desc = "The minimum distance between each point, and the radius of the selection around it", def = "1")
                     double distance,
-            @Arg(desc = "List of comma-separated commands")
+            @Arg(desc = "List of semicolon-separated commands")
                     List<String> commandStr,
             @Switch(name = 'p', desc = "Show any printed output")
                     boolean print

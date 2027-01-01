@@ -171,8 +171,12 @@ public class StringMan {
         for (int current = 0; current < input.length(); current++) {
             char currentChar = input.charAt(current);
             boolean atLastChar = current == input.length() - 1;
-            if (!atLastChar && (bracket > 0 || currentChar == '{' && ++bracket > 0
-                    || current == '}' && --bracket <= 0)) {
+            if (currentChar == '{') {
+                bracket++;
+            } else if (currentChar == '}' && bracket > 0) {
+                bracket--;
+            }
+            if (!atLastChar && bracket > 0) {
                 continue;
             }
             if (currentChar == '\"') {
