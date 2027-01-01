@@ -15,8 +15,8 @@ jobs:
       # https://minecraft.curseforge.com/api/game/versions?token=redacted
       # We have a public version on https://github.com/IntellectualSites/CurseForge-version-identifier
       # gameVersionTypeID: 1 (Bukkit plugins), keep in sync with mojmapPaperVersions in worldedit-bukkit/build.gradle.kts
-      # In order: 1.21.1, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.8, 1.21.9, 1.21.10, 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3
-      curseforge-game-versions: '12735,12738,12988,13473,13574,13683,13933,13966,14417,16083,16084,16085,16500,17046'
+      # In order: 1.21.1, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.8, 1.21.9, 1.21.10, 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4, 26.4.1
+      curseforge-game-versions: '12735,12738,12988,13473,13574,13683,13933,13966,14417,16083,16084,16085,16500,17046,17557,17662'
       curseforge-display-name: FastAsyncWorldEdit ${{ github.event.release.tag_name }}
     secrets:
       MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
