@@ -12,7 +12,7 @@ plugins {
 
 apply(from = "gradle/translations.gradle.kts")
 
-val rootVersion: String = (extra.properties["rootVersion"] as? String) ?: "2.16.4"
+val rootVersion: String = (extra.properties["rootVersion"] as? String) ?: "2.17.0"
 val snapshot: String = (extra.properties["snapshot"] as? String) ?: "SNAPSHOT"
 var revision: String = (extra.properties["revision"] as? String) ?: ""
 var buildNumber: String = (extra.properties["buildNumber"] as? String) ?: ""
@@ -42,7 +42,7 @@ extra.set("revision", revision)
 extra.set("buildNumber", buildNumber)
 extra.set("date", date)
 
-version = String.format("%s-%s", rootVersion, snapshot)
+version = String.format("%s", rootVersion)
 
 if (!project.hasProperty("gitCommitHash")) {
     ext["gitCommitHash"] = try {
